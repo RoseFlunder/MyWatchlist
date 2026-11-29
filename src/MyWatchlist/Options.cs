@@ -28,6 +28,9 @@ public class CatalogOptions
     /// <summary>Pages per feed on the very first sync of a provider (builds the baseline catalog).</summary>
     public int BaselinePagesPerFeed { get; set; } = 25;
 
+    /// <summary>"What's new" includes titles released within this many days (plus detected new arrivals).</summary>
+    public int WhatsNewDays { get; set; } = 60;
+
     /// <summary>"Latest releases" shows titles released within this many days.</summary>
     public int RecentReleaseDays { get; set; } = 180;
 
@@ -39,6 +42,23 @@ public class CatalogOptions
 
     /// <summary>Window for the TV "episodes aired recently" feed.</summary>
     public int AiringWindowDays { get; set; } = 21;
+}
+
+public class HttpsOptions
+{
+    public const string Section = "Https";
+
+    /// <summary>Serve https:// URLs with an auto-generated self-signed certificate.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Redirect http:// requests to the https:// endpoint.</summary>
+    public bool RedirectHttp { get; set; } = true;
+
+    /// <summary>PFX location. Empty = "https-cert.pfx" next to the SQLite database.</summary>
+    public string CertificatePath { get; set; } = "";
+
+    /// <summary>Additional host names to include in the certificate (e.g. "watchlist.home").</summary>
+    public List<string> ExtraHostNames { get; set; } = [];
 }
 
 public class ProviderOptions

@@ -11,7 +11,8 @@ ExecStart=/opt/mywatchlist/MyWatchlist
 Restart=always
 RestartSec=10
 Environment=ASPNETCORE_ENVIRONMENT=Production
-Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
+# HTTPS on 5001 (self-signed cert, auto-created in /var/lib/mywatchlist); http on 5000 redirects to it
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5000;https://0.0.0.0:5001
 # Workstation GC keeps memory use low on the Pi
 Environment=DOTNET_gcServer=0
 Environment=ConnectionStrings__Default=Data Source=/var/lib/mywatchlist/mywatchlist.db

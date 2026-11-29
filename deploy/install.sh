@@ -21,4 +21,4 @@ fi
 systemctl daemon-reload
 systemctl enable --now mywatchlist
 systemctl --no-pager status mywatchlist | head -n 5
-echo ">> Open http://$(hostname -I | awk '{print $1}'):5000 on your phone"
+echo ">> Open https://$(hostname -I | awk '{print $1}'):5001 on your phone (accept the certificate warning once)"

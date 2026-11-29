@@ -22,6 +22,22 @@ if (!Path.IsPathRooted(csb.DataSource))
 Directory.CreateDirectory(Path.GetDirectoryName(csb.DataSource)!);
 builder.Services.AddDbContextFactory<AppDbContext>(o => o.UseSqlite(csb.ToString()));
 
+// HTTPS: every https:// URL in ASPNETCORE_URLS / --urls gets a self-signed certificate (created next to the DB).
+var https = builder.Configuration.GetSection(HttpsOptions.Section).Get<HttpsOptions>() ?? new HttpsOptions();
+if (https.Enabled)
+{
+    var certPath = string.IsNullOrWhiteSpace(https.CertificatePath)
+        ? Path.Combine(Path.GetDirectoryName(csb.DataSource)!, "https-cert.pfx")
+        : Path.IsPathRooted(https.CertificatePath) ? https.CertificatePath : Path.Combine(builder.Environment.ContentRootPath, https.CertificatePath);
+
+    builder.WebHost.ConfigureKestrel(kestrel =>
+    {
+        var logger = kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("MyWatchlist.Https");
+        var cert = SelfSignedCertificate.LoadOrCreate(certPath, https.ExtraHostNames, logger);
+        kestrel.ConfigureHttpsDefaults(o => o.ServerCertificate = cert);
+    });
+}
+
 builder.Services.AddHttpClient(TmdbClient.HttpClientName, c =>
 {
     c.BaseAddress = new Uri("https://api.themoviedb.org/3/");
@@ -54,6 +70,10 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
+// http:// -> https:// (only active when an https:// URL is configured).
+if (https.Enabled && https.RedirectHttp)
+    app.UseHttpsRedirection();
 
 app.UseAntiforgery();
 

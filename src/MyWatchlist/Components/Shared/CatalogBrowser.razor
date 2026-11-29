@@ -90,7 +90,7 @@ else
     <div class="grid">
         @foreach (var t in items)
         {
-            <TitleCard Item="t" Providers="Providers" Ranked="View == CatalogView.Unseen" OnSelect="() => selected = t" />
+            <TitleCard Item="t" Providers="Providers" Ranked="View == CatalogView.Unseen" ShowNewness="View == CatalogView.WhatsNew" OnSelect="() => selected = t" />
         }
     </div>
     @if (hasMore)
@@ -105,7 +105,7 @@ else
 }
 
 @code {
-    [Parameter] public CatalogView InitialView { get; set; } = CatalogView.New;
+    [Parameter] public CatalogView InitialView { get; set; } = CatalogView.WhatsNew;
     private CatalogView View { get; set; }
     private CatalogView? lastInitialView;
     [Parameter] public bool DiscoverChips { get; set; }
@@ -113,7 +113,7 @@ else
 
     private static readonly (CatalogView, string)[] DiscoverViews =
     [
-        (CatalogView.New, "🆕 New on service"),
+        (CatalogView.WhatsNew, "✨ What's new"),
         (CatalogView.Latest, "📅 Latest releases"),
         (CatalogView.Airing, "📺 New episodes"),
         (CatalogView.Popular, "🔥 Popular"),
@@ -206,6 +206,7 @@ else
 
     private static string EmptyText(CatalogView v) => v switch
     {
+        CatalogView.WhatsNew => "Nothing new for these filters right now.",
         CatalogView.New => "Nothing new detected yet. New arrivals are recognised from the 2nd sync on – check “Latest releases” meanwhile.",
         CatalogView.Watchlist => "Your watchlist is empty. Tap a title and hit 🔖 to add it.",
         CatalogView.Seen => "Nothing marked as seen yet.",

@@ -6,7 +6,7 @@ A small, mobile-first .NET 10 Blazor Server app that shows what's new on **Prime
 
 | Tab | What it shows |
 |---|---|
-| **Discover → New on service** | Titles that showed up on a service *after* the first sync (see "How 'new' works") |
+| **Discover → What's new** (default) | Titles just added to a service (see "How 'new' works") plus releases from the last 60 days, newest first. Cards show "+ date" for additions and the release date otherwise |
 | **Discover → Latest releases** | Newest releases (release / first-air date, last 180 days) available on the services |
 | **Discover → New episodes** | Series with episodes aired in the last ~3 weeks |
 | **Discover → Popular** | Popular titles on the services |
@@ -37,7 +37,21 @@ Double-click **`start.cmd`**, or run:
 .\start.ps1 -ApiKey "eyJ..."   # replace the stored token
 ```
 
-Or run it plain with `dotnet run --project src/MyWatchlist --launch-profile http` and open <http://localhost:5111>. The first sync starts about 5 seconds after startup. It builds the baseline catalog with roughly 250 TMDB requests and takes about a minute.
+The app runs at **https://localhost:5111** (or `https://<pc-ip>:5111` from your phone with `-Lan`). Plain HTTP on `localhost:5110` redirects to HTTPS.
+
+Or run it plain with `dotnet run --project src/MyWatchlist --launch-profile http` and open <http://localhost:5111> (HTTP only).
+
+## HTTPS (self-signed)
+
+Every `https://` URL the app listens on uses a **self-signed certificate that the app generates itself**:
+
+- It is valid for `localhost`, the machine name (`<name>` and `<name>.local`) and all current LAN IPv4 addresses, plus anything in `Https:ExtraHostNames`.
+- It is stored as `https-cert.pfx` next to the database.
+- A new one is created automatically when the IP or host name changes, or when it is close to expiring (it's valid for about 2 years).
+
+Browsers will warn once per device ("connection is not private"). Tap *Advanced → Proceed* (Chrome) or *Show details → visit this website* (Safari). Because the certificate isn't trusted, Android won't offer a full "Install app", but *Add to Home screen* still works.
+
+To turn it off, set `Https__Enabled=false` and use only `http://` URLs. The first sync starts about 5 seconds after startup. It builds the baseline catalog with roughly 250 TMDB requests and takes about a minute.
 
 ## Configuration (`appsettings.json`, or env vars like `Catalog__SyncIntervalHours=12`)
 
@@ -78,7 +92,7 @@ sudo systemctl restart mywatchlist
 journalctl -u mywatchlist -f            # logs
 ```
 
-The app listens on `http://<pi-ip>:5000`, and the database lives in `/var/lib/mywatchlist/`. To update, run the same two commands again; your data is kept. For 32-bit Raspberry Pi OS, use `-Runtime linux-arm`.
+The app listens on **`https://<pi-ip>:5001`**, and `http://<pi-ip>:5000` redirects there. The database and the self-signed certificate live in `/var/lib/mywatchlist/`. To update, run the same two commands again; your data is kept. For 32-bit Raspberry Pi OS, use `-Runtime linux-arm`.
 
 > Note: there's no login. Keep the app on your home network, or put it behind a reverse proxy with auth / Tailscale if you want access from outside.
 

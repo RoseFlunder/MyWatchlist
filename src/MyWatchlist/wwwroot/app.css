@@ -165,6 +165,7 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 }
 .card .sub { display: flex; justify-content: space-between; font-size: .74rem; color: var(--muted); }
 .score.ranked { color: var(--accent); font-weight: 700; }
+.card .sub .added { color: var(--accent); font-weight: 600; }
 
 .load-more, .close {
     display: block; width: 100%; margin: 18px 0 4px; min-height: 46px;

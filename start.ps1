@@ -1,8 +1,9 @@
 # Starts MyWatchlist locally on Windows for testing.
 #   .\start.ps1                     -> run (asks for the TMDB token once if none is stored)
 #   .\start.ps1 -ApiKey "eyJ..."    -> store/replace the TMDB token (user-secrets) and run
-#   .\start.ps1 -Port 8080          -> other port
+#   .\start.ps1 -Port 8443          -> other HTTPS port (plain HTTP runs on Port-1, localhost only)
 #   .\start.ps1 -Lan                -> also reachable from your phone in the same Wi-Fi
+# HTTPS uses an auto-generated self-signed certificate: the browser shows a warning once, accept it.
 param(
     [string]$ApiKey = "",
     [int]$Port = 5111,
@@ -28,21 +29,23 @@ if ($ApiKey) {
     Write-Host "TMDB token saved to user-secrets." -ForegroundColor Green
 }
 
-$bind = if ($Lan) { "http://0.0.0.0:$Port" } else { "http://localhost:$Port" }
-$url = "http://localhost:$Port"
+$httpPort = $Port - 1
+$httpsHost = if ($Lan) { "0.0.0.0" } else { "localhost" }
+$bind = "https://${httpsHost}:$Port;http://localhost:$httpPort"
+$url = "https://localhost:$Port"
 if ($Lan) {
     $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -in 'Dhcp', 'Manual' -and $_.IPAddress -notlike '169.*' } | Select-Object -First 1).IPAddress
-    Write-Host "On your phone open: http://${ip}:$Port  (Windows firewall may ask to allow access)" -ForegroundColor Cyan
+    Write-Host "On your phone open: https://${ip}:$Port  (accept the certificate warning once)" -ForegroundColor Cyan
 }
 
-# Open the browser once the server answers.
+# Open the browser once the HTTPS port accepts connections.
 if (-not $NoBrowser) {
     Start-Job -ScriptBlock {
-        param($u)
-        for ($i = 0; $i -lt 60; $i++) {
-            try { Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 2 | Out-Null; Start-Process $u; break } catch { Start-Sleep 1 }
+        param($u, $p)
+        for ($i = 0; $i -lt 90; $i++) {
+            try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('localhost', $p); $c.Close(); Start-Process $u; break } catch { Start-Sleep 1 }
         }
-    } -ArgumentList $url | Out-Null
+    } -ArgumentList $url, $Port | Out-Null
 }
 
 Write-Host "Starting MyWatchlist on $url  (Ctrl+C to stop)" -ForegroundColor Green

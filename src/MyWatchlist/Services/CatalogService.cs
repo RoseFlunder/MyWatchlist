@@ -6,6 +6,8 @@ namespace MyWatchlist.Services;
 
 public enum CatalogView
 {
+    /// <summary>Default: detected new arrivals + fresh releases (last <see cref="CatalogOptions.WhatsNewDays"/> days), newest first.</summary>
+    WhatsNew,
     /// <summary>Titles that appeared on a service after its first (baseline) sync.</summary>
     New,
     /// <summary>Recently released titles (release / first air date).</summary>
@@ -49,8 +51,13 @@ public sealed class TitleView
     public bool OnWatchlist { get; set; }
     public DateTime? SeenAtUtc { get; set; }
     public int? MyRating { get; set; }
-    public DateTime? FirstSeenAtUtc { get; init; }
+    public double Popularity { get; init; }
+    /// <summary>When this title was detected as newly added to a (filtered) service, if within the "new" window.</summary>
+    public DateTime? NewSinceUtc { get; init; }
     public List<ProviderBadge> Providers { get; init; } = [];
+
+    /// <summary>The date that makes this title "new": when it was added, else its release date.</summary>
+    public DateOnly? NewnessDate => NewSinceUtc is { } d ? DateOnly.FromDateTime(d) : ReleaseDate;
 
     public bool IsSeen => SeenAtUtc is not null;
     public bool IsNew => Providers.Any(p => p.IsNew);
@@ -97,6 +104,49 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         if (q.HideSeen && q.View != CatalogView.Seen)
             titles = titles.Where(t => t.SeenAtUtc == null);
 
+        IQueryable<TitleView> Project(IQueryable<Title> source) => source.Select(t => new TitleView
+        {
+            Id = t.Id,
+            TmdbId = t.TmdbId,
+            MediaType = t.MediaType,
+            Name = t.Name,
+            OriginalName = t.OriginalName,
+            Overview = t.Overview,
+            PosterPath = t.PosterPath,
+            BackdropPath = t.BackdropPath,
+            ReleaseDate = t.ReleaseDate,
+            VoteAverage = t.VoteAverage,
+            VoteCount = t.VoteCount,
+            Popularity = t.Popularity,
+            GenreIds = t.GenreIds,
+            OnWatchlist = t.OnWatchlist,
+            SeenAtUtc = t.SeenAtUtc,
+            MyRating = t.MyRating,
+            NewSinceUtc = t.Availabilities
+                .Where(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))
+                .Max(a => (DateTime?)a.FirstSeenAtUtc),
+            Providers = t.Availabilities
+                .Where(a => a.LastSeenAtUtc >= staleCutoff)
+                .Select(a => new ProviderBadge(a.ProviderKey, !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff))
+                .ToList(),
+        });
+
+        if (q.View == CatalogView.WhatsNew)
+        {
+            // Mixes two date sources (added-at vs. release date), so the candidate set (a few hundred at most) is sorted in memory.
+            var releasedFrom = today.AddDays(-opt.WhatsNewDays);
+            var candidates = await Project(titles.Where(t =>
+                    t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))
+                    || (t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= releasedFrom)))
+                .ToListAsync(ct);
+            return candidates
+                .OrderByDescending(v => v.NewnessDate)
+                .ThenByDescending(v => v.NewSinceUtc is not null)
+                .ThenByDescending(v => v.Popularity)
+                .Skip(q.Skip).Take(q.Take)
+                .ToList();
+        }
+
         titles = q.View switch
         {
             CatalogView.New => titles
@@ -130,31 +180,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             _ => titles,
         };
 
-        return await titles
-            .Skip(q.Skip).Take(q.Take)
-            .Select(t => new TitleView
-            {
-                Id = t.Id,
-                TmdbId = t.TmdbId,
-                MediaType = t.MediaType,
-                Name = t.Name,
-                OriginalName = t.OriginalName,
-                Overview = t.Overview,
-                PosterPath = t.PosterPath,
-                BackdropPath = t.BackdropPath,
-                ReleaseDate = t.ReleaseDate,
-                VoteAverage = t.VoteAverage,
-                VoteCount = t.VoteCount,
-                GenreIds = t.GenreIds,
-                OnWatchlist = t.OnWatchlist,
-                SeenAtUtc = t.SeenAtUtc,
-                MyRating = t.MyRating,
-                Providers = t.Availabilities
-                    .Where(a => a.LastSeenAtUtc >= staleCutoff)
-                    .Select(a => new ProviderBadge(a.ProviderKey, !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff))
-                    .ToList(),
-            })
-            .ToListAsync(ct);
+        return await Project(titles.Skip(q.Skip).Take(q.Take)).ToListAsync(ct);
     }
 
     public async Task<Dictionary<(int, MediaType), string>> GetGenresAsync(CancellationToken ct = default)

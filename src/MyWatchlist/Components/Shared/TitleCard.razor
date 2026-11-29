@@ -28,7 +28,18 @@
     <div class="meta">
         <div class="name">@Item.Name</div>
         <div class="sub">
-            <span>@(Item.ReleaseDate?.Year.ToString() ?? "—")</span>
+            @if (ShowNewness && Item.NewSinceUtc is { } added)
+            {
+                <span class="added">+ @added.ToLocalTime().ToString("dd MMM")</span>
+            }
+            else if (ShowNewness && Item.ReleaseDate is { } rd)
+            {
+                <span>@rd.ToString("dd MMM")</span>
+            }
+            else
+            {
+                <span>@(Item.ReleaseDate?.Year.ToString() ?? "—")</span>
+            }
             @if (Item.VoteCount > 0)
             {
                 <span class="score @(Ranked ? "ranked" : "")">★ @Item.VoteAverage.ToString("0.0")</span>
@@ -41,5 +52,7 @@
     [Parameter, EditorRequired] public TitleView Item { get; set; } = null!;
     [Parameter] public List<ProviderOptions> Providers { get; set; } = [];
     [Parameter] public bool Ranked { get; set; }
+    /// <summary>Show when it became new (added date or release date) instead of the year.</summary>
+    [Parameter] public bool ShowNewness { get; set; }
     [Parameter] public EventCallback OnSelect { get; set; }
 }
