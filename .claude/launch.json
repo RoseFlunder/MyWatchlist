@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mywatchlist",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/MyWatchlist/MyWatchlist.csproj", "--launch-profile", "http"],
+      "port": 5111
+    }
+  ]
+}

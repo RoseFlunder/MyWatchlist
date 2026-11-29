@@ -1,0 +1,15 @@
+﻿@page "/"
+
+<PageTitle>Discover · MyWatchlist</PageTitle>
+
+<CatalogBrowser InitialView="CatalogView.New" DiscoverChips="true" Hint="HintFor" />
+
+@code {
+    private static string? HintFor(CatalogView v) => v switch
+    {
+        CatalogView.New => "Titles that appeared on the service recently.",
+        CatalogView.Latest => "Newest releases available on the service.",
+        CatalogView.Airing => "Series with episodes aired in the last weeks.",
+        _ => null,
+    };
+}

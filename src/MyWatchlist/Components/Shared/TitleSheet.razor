@@ -1,0 +1,107 @@
+@using MyWatchlist.Tmdb
+@inject CatalogService Catalog
+@inject TmdbClient Tmdb
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-handle" @onclick="OnClose"></div>
+    @if (Item.BackdropPath is not null)
+    {
+        <img class="sheet-hero" src="https://image.tmdb.org/t/p/w780@(Item.BackdropPath)" alt="" />
+    }
+    <div class="sheet-body">
+        <h2>@Item.Name</h2>
+        <div class="sheet-sub">
+            <span>@(Item.MediaType == MediaType.Movie ? "Movie" : "Series")</span>
+            @if (Item.ReleaseDate is { } d) { <span>@d.ToString("dd MMM yyyy")</span> }
+            @if (Item.VoteCount > 0) { <span>★ @Item.VoteAverage.ToString("0.0") <small>(@Item.VoteCount.ToString("N0"))</small></span> }
+        </div>
+        @if (GenreNames.Count > 0)
+        {
+            <div class="sheet-genres">@string.Join(" · ", GenreNames)</div>
+        }
+        <div class="sheet-providers">
+            @foreach (var p in Item.Providers)
+            {
+                var opt = Providers.FirstOrDefault(o => o.Key == p.Key);
+                if (opt is not null)
+                {
+                    <span class="prov-pill" style="background:@opt.Color">@opt.Name@(p.IsNew ? " · new" : "")</span>
+                }
+            }
+        </div>
+
+        <div class="actions">
+            <button class="action @(Item.IsSeen ? "on" : "")" @onclick="ToggleSeen">@(Item.IsSeen ? "✓ Seen" : "Mark seen")</button>
+            <button class="action @(Item.OnWatchlist ? "on" : "")" @onclick="ToggleWatchlist">@(Item.OnWatchlist ? "🔖 On watchlist" : "🔖 Watchlist")</button>
+        </div>
+
+        <div class="rating">
+            <div class="rating-label">Your rating @(Item.MyRating is { } r ? $"– {r}/10" : "")</div>
+            <div class="rating-buttons">
+                @for (var i = 1; i <= 10; i++)
+                {
+                    var v = i;
+                    <button class="rate @(Item.MyRating >= v ? "on" : "")" @onclick="() => Rate(v)">@v</button>
+                }
+            </div>
+            @if (Item.MyRating is not null)
+            {
+                <button class="link" @onclick="() => Rate(null)">Clear rating</button>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Item.Overview))
+        {
+            <p class="overview">@Item.Overview</p>
+        }
+        @if (Item.OriginalName is not null && Item.OriginalName != Item.Name)
+        {
+            <p class="muted">Original title: @Item.OriginalName</p>
+        }
+
+        <div class="links">
+            <a href="@TmdbUrl" target="_blank" rel="noopener">TMDB page ↗</a>
+            <a href="@($"{TmdbUrl}/watch?locale={Tmdb.Options.Region}")" target="_blank" rel="noopener">Where to watch ↗</a>
+        </div>
+        <button class="close" @onclick="OnClose">Close</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TitleView Item { get; set; } = null!;
+    [Parameter] public List<ProviderOptions> Providers { get; set; } = [];
+    [Parameter] public Dictionary<(int, MediaType), string> Genres { get; set; } = [];
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private string TmdbUrl => $"https://www.themoviedb.org/{(Item.MediaType == MediaType.Movie ? "movie" : "tv")}/{Item.TmdbId}";
+
+    private List<string> GenreNames => Item.GenreIds
+        .Split(',', StringSplitOptions.RemoveEmptyEntries)
+        .Select(s => int.TryParse(s, out var id) && Genres.TryGetValue((id, Item.MediaType), out var n) ? n : null)
+        .OfType<string>().ToList();
+
+    private async Task ToggleSeen()
+    {
+        var seen = !Item.IsSeen;
+        Item.SeenAtUtc = await Catalog.SetSeenAsync(Item.Id, seen);
+        if (!seen) Item.MyRating = null;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ToggleWatchlist()
+    {
+        Item.OnWatchlist = !Item.OnWatchlist;
+        await Catalog.SetWatchlistAsync(Item.Id, Item.OnWatchlist);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task Rate(int? value)
+    {
+        await Catalog.SetRatingAsync(Item.Id, value);
+        Item.MyRating = value;
+        if (value is not null) Item.SeenAtUtc ??= DateTime.UtcNow;
+        await OnChanged.InvokeAsync();
+    }
+}

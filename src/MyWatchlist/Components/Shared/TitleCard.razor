@@ -1,0 +1,45 @@
+<button class="card @(Item.IsSeen ? "seen" : "")" @onclick="OnSelect" aria-label="@Item.Name">
+    <div class="poster">
+        @if (Item.PosterPath is not null)
+        {
+            <img src="https://image.tmdb.org/t/p/w342@(Item.PosterPath)" alt="" loading="lazy" />
+        }
+        else
+        {
+            <div class="noposter">@Item.Name</div>
+        }
+        <div class="badges-top">
+            @if (Item.IsNew) { <span class="badge new">NEW</span> }
+            @if (Item.MediaType == MediaType.Tv) { <span class="badge tv">Series</span> }
+        </div>
+        <div class="badges-bottom">
+            @foreach (var p in Item.Providers)
+            {
+                var opt = Providers.FirstOrDefault(o => o.Key == p.Key);
+                if (opt is not null)
+                {
+                    <span class="prov" style="background:@opt.Color" title="@opt.Name">@opt.Name[..1]</span>
+                }
+            }
+            @if (Item.OnWatchlist) { <span class="badge mark">🔖</span> }
+            @if (Item.IsSeen) { <span class="badge mark">✓@(Item.MyRating is { } r ? $" {r}" : "")</span> }
+        </div>
+    </div>
+    <div class="meta">
+        <div class="name">@Item.Name</div>
+        <div class="sub">
+            <span>@(Item.ReleaseDate?.Year.ToString() ?? "—")</span>
+            @if (Item.VoteCount > 0)
+            {
+                <span class="score @(Ranked ? "ranked" : "")">★ @Item.VoteAverage.ToString("0.0")</span>
+            }
+        </div>
+    </div>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public TitleView Item { get; set; } = null!;
+    [Parameter] public List<ProviderOptions> Providers { get; set; } = [];
+    [Parameter] public bool Ranked { get; set; }
+    [Parameter] public EventCallback OnSelect { get; set; }
+}

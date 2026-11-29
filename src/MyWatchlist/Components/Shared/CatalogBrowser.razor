@@ -1,0 +1,215 @@
+@using MyWatchlist.Tmdb
+@inject CatalogService Catalog
+@inject UiState Ui
+@inject IOptionsMonitor<CatalogOptions> CatalogOpts
+@inject TmdbClient Tmdb
+@inject SyncStatus Sync
+@implements IDisposable
+
+@if (!Tmdb.IsConfigured)
+{
+    <div class="notice">
+        <strong>TMDB API key missing.</strong> Set the environment variable <code>Tmdb__ApiKey</code>
+        to your TMDB “API Read Access Token” and restart the app.
+    </div>
+}
+
+@if (DiscoverChips)
+{
+    <div class="chips views">
+        @foreach (var (v, label) in DiscoverViews)
+        {
+            <button class="chip @(View == v ? "active" : "")" @onclick="() => SetView(v)">@label</button>
+        }
+    </div>
+}
+
+<div class="filters">
+    <div class="chips">
+        <button class="chip @(Ui.ProviderKey is null ? "active" : "")" @onclick="() => SetProvider(null)">All services</button>
+        @foreach (var p in Providers)
+        {
+            <button class="chip @(Ui.ProviderKey == p.Key ? "active" : "")" style="--c:@p.Color" @onclick="() => SetProvider(p.Key)">
+                <span class="dot" style="background:@p.Color"></span>@p.Name
+            </button>
+        }
+    </div>
+    <div class="chips">
+        <button class="chip @(Ui.MediaType is null ? "active" : "")" @onclick="() => SetType(null)">All</button>
+        <button class="chip @(Ui.MediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
+        <button class="chip @(Ui.MediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
+        <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore">⋯ Filter</button>
+    </div>
+    @if (showMore)
+    {
+        <div class="more-filters">
+            <input type="search" placeholder="Search title…" value="@Ui.Search" @onchange="OnSearch" />
+            <select value="@(Ui.Genre ?? "")" @onchange="OnGenre">
+                <option value="">All genres</option>
+                @foreach (var g in genres)
+                {
+                    <option value="@g">@g</option>
+                }
+            </select>
+            @if (View is not (CatalogView.Seen or CatalogView.Unseen))
+            {
+                <label class="toggle"><input type="checkbox" checked="@Ui.HideSeen" @onchange="e => SetHideSeen((bool)e.Value!)" /> Hide seen</label>
+            }
+            @if (View is not (CatalogView.Seen or CatalogView.Watchlist))
+            {
+                <label class="toggle"><input type="checkbox" checked="@Ui.HideObscure" @onchange="e => SetHideObscure((bool)e.Value!)" /> Hide obscure</label>
+            }
+        </div>
+    }
+</div>
+
+@if (Hint is not null)
+{
+    <p class="hint">@Hint(View)</p>
+}
+
+@if (items is null)
+{
+    <div class="loading"><span class="spinner"></span></div>
+}
+else if (items.Count == 0)
+{
+    <div class="empty">
+        @if (Sync.IsRunning)
+        {
+            <p><span class="spinner"></span> Sync in progress – titles will show up shortly.</p>
+        }
+        else
+        {
+            <p>@EmptyText(View)</p>
+        }
+    </div>
+}
+else
+{
+    <div class="grid">
+        @foreach (var t in items)
+        {
+            <TitleCard Item="t" Providers="Providers" Ranked="View == CatalogView.Unseen" OnSelect="() => selected = t" />
+        }
+    </div>
+    @if (hasMore)
+    {
+        <button class="load-more" @onclick="LoadMore" disabled="@loadingMore">@(loadingMore ? "Loading…" : "Load more")</button>
+    }
+}
+
+@if (selected is not null)
+{
+    <TitleSheet Item="selected" Providers="Providers" Genres="genreLookup" OnClose="CloseSheet" OnChanged="OnItemChanged" />
+}
+
+@code {
+    [Parameter] public CatalogView InitialView { get; set; } = CatalogView.New;
+    private CatalogView View { get; set; }
+    private CatalogView? lastInitialView;
+    [Parameter] public bool DiscoverChips { get; set; }
+    [Parameter] public Func<CatalogView, string?>? Hint { get; set; }
+
+    private static readonly (CatalogView, string)[] DiscoverViews =
+    [
+        (CatalogView.New, "🆕 New on service"),
+        (CatalogView.Latest, "📅 Latest releases"),
+        (CatalogView.Airing, "📺 New episodes"),
+        (CatalogView.Popular, "🔥 Popular"),
+    ];
+
+    private const int PageSize = 48;
+    private List<TitleView>? items;
+    private bool hasMore, loadingMore, showMore;
+    private TitleView? selected;
+    private List<string> genres = [];
+    private Dictionary<(int, MediaType), string> genreLookup = [];
+    private bool hadData;
+
+    private List<ProviderOptions> Providers => CatalogOpts.CurrentValue.Providers;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sync.Changed += OnSyncChanged;
+        genreLookup = await Catalog.GetGenresAsync();
+        genres = await Catalog.GetGenreNamesAsync(Ui.MediaType);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (lastInitialView != InitialView)
+        {
+            lastInitialView = InitialView;
+            View = InitialView;
+            selected = null;
+            await ReloadAsync();
+        }
+    }
+
+    private CatalogQuery BuildQuery(int skip) => new(View, Ui.ProviderKey, Ui.MediaType, Ui.Genre, Ui.Search,
+        HideObscure: Ui.HideObscure, HideSeen: Ui.HideSeen, Skip: skip, Take: PageSize + 1);
+
+    private async Task ReloadAsync()
+    {
+        var result = await Catalog.QueryAsync(BuildQuery(0));
+        hasMore = result.Count > PageSize;
+        items = result.Take(PageSize).ToList();
+        hadData = items.Count > 0;
+    }
+
+    private async Task LoadMore()
+    {
+        if (items is null) return;
+        loadingMore = true;
+        var result = await Catalog.QueryAsync(BuildQuery(items.Count));
+        hasMore = result.Count > PageSize;
+        var known = items.Select(i => i.Id).ToHashSet();
+        items.AddRange(result.Take(PageSize).Where(r => known.Add(r.Id)));
+        loadingMore = false;
+    }
+
+    private Task SetView(CatalogView v) { View = v; return ReloadAsync(); }
+    private Task SetProvider(string? key) { Ui.ProviderKey = key; return ReloadAsync(); }
+
+    private async Task SetType(MediaType? t)
+    {
+        Ui.MediaType = t;
+        genres = await Catalog.GetGenreNamesAsync(t);
+        if (Ui.Genre is not null && !genres.Contains(Ui.Genre)) Ui.Genre = null;
+        await ReloadAsync();
+    }
+
+    private Task OnSearch(ChangeEventArgs e) { Ui.Search = e.Value?.ToString(); return ReloadAsync(); }
+    private Task OnGenre(ChangeEventArgs e) { var v = e.Value?.ToString(); Ui.Genre = string.IsNullOrEmpty(v) ? null : v; return ReloadAsync(); }
+    private Task SetHideSeen(bool v) { Ui.HideSeen = v; return ReloadAsync(); }
+    private Task SetHideObscure(bool v) { Ui.HideObscure = v; return ReloadAsync(); }
+
+    private void CloseSheet() => selected = null;
+
+    private void OnItemChanged()
+    {
+        // Keep the list stable while the sheet is open; items that no longer fit the view drop out on the next reload.
+        StateHasChanged();
+    }
+
+    private void OnSyncChanged()
+    {
+        // When the first sync finishes and we were showing an empty page, refresh automatically.
+        if (!Sync.IsRunning && !hadData)
+            InvokeAsync(async () => { await ReloadAsync(); genreLookup = await Catalog.GetGenresAsync(); genres = await Catalog.GetGenreNamesAsync(Ui.MediaType); StateHasChanged(); });
+        else
+            InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
+
+    private static string EmptyText(CatalogView v) => v switch
+    {
+        CatalogView.New => "Nothing new detected yet. New arrivals are recognised from the 2nd sync on – check “Latest releases” meanwhile.",
+        CatalogView.Watchlist => "Your watchlist is empty. Tap a title and hit 🔖 to add it.",
+        CatalogView.Seen => "Nothing marked as seen yet.",
+        CatalogView.Unseen => "Nothing left – you have seen it all! 🎉",
+        _ => "No titles found for these filters.",
+    };
+}

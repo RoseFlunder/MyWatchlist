@@ -1,0 +1,43 @@
+@page "/unseen"
+@page "/watchlist"
+@page "/seen"
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>@title · MyWatchlist</PageTitle>
+
+<h1 class="page-title">@title</h1>
+<CatalogBrowser InitialView="view" Hint="HintFor" />
+
+@code {
+    private CatalogView view;
+    private string title = "";
+
+    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+
+    protected override void OnParametersSet()
+    {
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/').ToLowerInvariant();
+        (view, title) = path switch
+        {
+            "watchlist" => (CatalogView.Watchlist, "Watchlist"),
+            "seen" => (CatalogView.Seen, "Seen"),
+            _ => (CatalogView.Unseen, "To watch"),
+        };
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        OnParametersSet();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+
+    private static string? HintFor(CatalogView v) => v switch
+    {
+        CatalogView.Unseen => "Everything available that you haven't seen yet – best ranked first (TMDB score, weighted by vote count).",
+        CatalogView.Seen => "Sorted by your rating.",
+        _ => null,
+    };
+}

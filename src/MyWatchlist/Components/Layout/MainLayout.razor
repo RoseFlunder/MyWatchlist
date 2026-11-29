@@ -1,0 +1,35 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject SyncStatus Sync
+
+<header class="topbar">
+    <a class="brand" href="/">🎬 MyWatchlist</a>
+    @if (Sync.IsRunning)
+    {
+        <a class="sync-pill" href="/status" title="@Sync.Message"><span class="spinner"></span> Syncing</a>
+    }
+</header>
+
+<main class="content">
+    @Body
+</main>
+
+<nav class="bottomnav">
+    <NavLink href="/" Match="NavLinkMatch.All"><span class="ico">✨</span><span>Discover</span></NavLink>
+    <NavLink href="/unseen"><span class="ico">🏆</span><span>To watch</span></NavLink>
+    <NavLink href="/watchlist"><span class="ico">🔖</span><span>Watchlist</span></NavLink>
+    <NavLink href="/seen"><span class="ico">✅</span><span>Seen</span></NavLink>
+    <NavLink href="/status"><span class="ico">⚙️</span><span>Status</span></NavLink>
+</nav>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+    private void OnSyncChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
+}

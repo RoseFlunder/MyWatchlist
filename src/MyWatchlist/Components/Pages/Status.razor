@@ -1,0 +1,98 @@
+@page "/status"
+@using MyWatchlist.Tmdb
+@inject CatalogService Catalog
+@inject CatalogSyncService SyncService
+@inject SyncStatus Sync
+@inject TmdbClient Tmdb
+@inject IOptionsMonitor<CatalogOptions> CatalogOpts
+@inject IHostApplicationLifetime Lifetime
+@implements IDisposable
+
+<PageTitle>Status · MyWatchlist</PageTitle>
+
+<h1 class="page-title">Status</h1>
+
+<section class="panel">
+    <div class="row"><span>TMDB</span><strong>@(Tmdb.IsConfigured ? "configured" : "API key missing")</strong></div>
+    <div class="row"><span>Region / language</span><strong>@Tmdb.Options.Region / @Tmdb.Options.Language</strong></div>
+    <div class="row"><span>Services</span><strong>@string.Join(", ", CatalogOpts.CurrentValue.Providers.Select(p => p.Name))</strong></div>
+    <div class="row"><span>Titles in database</span><strong>@stats.Titles.ToString("N0")</strong></div>
+    <div class="row"><span>Seen / watchlist</span><strong>@stats.Seen / @stats.Watchlist</strong></div>
+    <div class="row"><span>Auto sync</span><strong>every @CatalogOpts.CurrentValue.SyncIntervalHours h</strong></div>
+</section>
+
+<section class="panel">
+    <div class="row">
+        <span>@(Sync.IsRunning ? "Syncing…" : "Sync")</span>
+        <button class="action small" disabled="@(Sync.IsRunning || !Tmdb.IsConfigured)" @onclick="SyncNow">
+            @if (Sync.IsRunning) { <span class="spinner"></span> } else { <text>Sync now</text> }
+        </button>
+    </div>
+    @if (Sync.Message is not null)
+    {
+        <p class="muted">@Sync.Message</p>
+    }
+</section>
+
+<h2 class="section-title">Recent sync runs</h2>
+<section class="panel runs">
+    @if (runs.Count == 0)
+    {
+        <p class="muted">No syncs yet.</p>
+    }
+    @foreach (var r in runs)
+    {
+        <div class="run @(r.Succeeded ? "" : "failed")">
+            <div>
+                <strong>@ProviderName(r.ProviderKey)</strong>
+                <span class="muted">@r.StartedAtUtc.ToLocalTime().ToString("dd.MM. HH:mm")</span>
+            </div>
+            <div class="muted">
+                @if (r.Succeeded)
+                {
+                    <text>@r.ItemsSeen titles · @r.NewItems new · @r.RequestCount requests@(r.WasBaseline ? " · initial" : "")</text>
+                }
+                else if (r.FinishedAtUtc is null)
+                {
+                    <text>running…</text>
+                }
+                else
+                {
+                    <text>failed: @r.Error</text>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+<footer class="attribution">
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by JustWatch.</p>
+</footer>
+
+@code {
+    private List<SyncRun> runs = [];
+    private (int Titles, int Seen, int Watchlist) stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Sync.Changed += OnSyncChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        runs = await Catalog.GetRecentSyncRunsAsync();
+        stats = await Catalog.GetStatsAsync();
+    }
+
+    private void SyncNow()
+    {
+        _ = Task.Run(() => SyncService.RunAsync(Lifetime.ApplicationStopping));
+    }
+
+    private void OnSyncChanged() => InvokeAsync(async () => { if (!Sync.IsRunning) await LoadAsync(); StateHasChanged(); });
+
+    private string ProviderName(string key) => CatalogOpts.CurrentValue.Providers.FirstOrDefault(p => p.Key == key)?.Name ?? key;
+
+    public void Dispose() => Sync.Changed -= OnSyncChanged;
+}

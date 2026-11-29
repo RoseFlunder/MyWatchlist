@@ -1,0 +1,22 @@
+[Unit]
+Description=MyWatchlist (Blazor, TMDB)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=mywatchlist
+WorkingDirectory=/opt/mywatchlist
+ExecStart=/opt/mywatchlist/MyWatchlist
+Restart=always
+RestartSec=10
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://0.0.0.0:5000
+# Workstation GC keeps memory use low on the Pi
+Environment=DOTNET_gcServer=0
+Environment=ConnectionStrings__Default=Data Source=/var/lib/mywatchlist/mywatchlist.db
+# Secrets (Tmdb__ApiKey=...) live in this file, readable by root only:
+EnvironmentFile=-/etc/mywatchlist.env
+
+[Install]
+WantedBy=multi-user.target

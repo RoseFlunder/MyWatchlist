@@ -1,0 +1,91 @@
+# MyWatchlist
+
+A small, mobile-first .NET 10 Blazor Server app that shows what's new on **Prime Video** and **HBO Max**, using data from TMDB (watch-provider data by JustWatch). It also lets you mark titles as seen, rate them, and see a ranked list of what you haven't watched yet. Data is stored in SQLite. It runs well on a Raspberry Pi.
+
+## Features
+
+| Tab | What it shows |
+|---|---|
+| **Discover → New on service** | Titles that showed up on a service *after* the first sync (see "How 'new' works") |
+| **Discover → Latest releases** | Newest releases (release / first-air date, last 180 days) available on the services |
+| **Discover → New episodes** | Series with episodes aired in the last ~3 weeks |
+| **Discover → Popular** | Popular titles on the services |
+| **To watch** | Everything available that you haven't seen, best ranked first (TMDB score weighted by vote count) |
+| **Watchlist** | Titles you bookmarked 🔖 |
+| **Seen** | Your history, sorted by your rating |
+| **Status** | Sync state, "Sync now", stats |
+
+Tap a poster to open its details. From there you can mark it seen, add it to the watchlist, or rate it 1–10 (rating a title also marks it seen). You can filter by service, movie or series, genre, and title search. "Hide obscure" removes titles with no poster and almost no votes.
+
+You can add the app to your phone's home screen (Share → *Add to Home Screen*), and it then opens full-screen like a native app.
+
+## TMDB API key
+
+1. Create a free account at <https://www.themoviedb.org/>, then go to *Settings → API*.
+2. Copy the **API Read Access Token** (the long `eyJ…` one). The short v3 *API key* also works, but you only need one of the two.
+3. Provide it as `Tmdb:ApiKey`:
+   - **Local dev:** `cd src/MyWatchlist; dotnet user-secrets set "Tmdb:ApiKey" "<token>"`
+   - **Env var / Pi:** `Tmdb__ApiKey=<token>`
+
+## Run locally (Windows)
+
+Double-click **`start.cmd`**, or run:
+
+```powershell
+.\start.ps1                    # asks for the TMDB token once, saves it in user-secrets, opens the browser
+.\start.ps1 -Lan               # also reachable from your phone on the same Wi-Fi
+.\start.ps1 -ApiKey "eyJ..."   # replace the stored token
+```
+
+Or run it plain with `dotnet run --project src/MyWatchlist --launch-profile http` and open <http://localhost:5111>. The first sync starts about 5 seconds after startup. It builds the baseline catalog with roughly 250 TMDB requests and takes about a minute.
+
+## Configuration (`appsettings.json`, or env vars like `Catalog__SyncIntervalHours=12`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Tmdb:Region` | `DE` | Country for availability |
+| `Tmdb:Language` | `en-US` | Language for titles and overviews (e.g. `de-DE`) |
+| `Catalog:Providers` | Prime (9, 2100), HBO Max (1899) | TMDB watch-provider IDs. Add more services here |
+| `Catalog:SyncIntervalHours` | 6 | Automatic sync interval |
+| `Catalog:PagesPerFeed` / `BaselinePagesPerFeed` | 5 / 25 | Pages of 20 titles per feed, for normal and first syncs |
+| `Catalog:NewArrivalDays` | 30 | How long a title counts as "new" |
+| `ConnectionStrings:Default` | `Data Source=App_Data/mywatchlist.db` | SQLite file (relative to the app folder) |
+
+## How "new" works
+
+TMDB doesn't record *when* a title was added to a service. The app works around this:
+
+- It regularly samples each service's catalog: newest releases, recently airing series, and popular titles.
+- The first sync for each service is the **baseline**.
+- Any title that appears for a service after the baseline counts as **new on service**.
+
+This catches real additions well, but it isn't perfect. An older title that suddenly becomes popular can also show up as "new", because it enters the sampled pages for the first time.
+
+## Deploy to a Raspberry Pi
+
+Needs a Pi 3/4/5, preferably with 64-bit Raspberry Pi OS. The build is self-contained, so you don't need .NET on the Pi.
+
+```powershell
+./deploy/publish-pi.ps1 -Target pi@raspberrypi.local   # or without -Target and copy publish/linux-arm64 yourself
+```
+
+Then on the Pi:
+
+```bash
+sudo bash ~/mywatchlist-upload/install.sh
+sudo nano /etc/mywatchlist.env          # Tmdb__ApiKey=eyJ...
+sudo systemctl restart mywatchlist
+journalctl -u mywatchlist -f            # logs
+```
+
+The app listens on `http://<pi-ip>:5000`, and the database lives in `/var/lib/mywatchlist/`. To update, run the same two commands again; your data is kept. For 32-bit Raspberry Pi OS, use `-Runtime linux-arm`.
+
+> Note: there's no login. Keep the app on your home network, or put it behind a reverse proxy with auth / Tailscale if you want access from outside.
+
+## Development
+
+- Schema changes: `dotnet ef migrations add <Name> -p src/MyWatchlist -o Data/Migrations` (the tool is in `dotnet-tools.json`, so run `dotnet tool restore` first). Migrations are applied automatically on startup.
+- Code layout: `Tmdb/` (API client), `Sync/` (background sync), `Services/CatalogService.cs` (queries, seen/rating), `Components/` (Blazor UI).
+
+---
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by JustWatch.
