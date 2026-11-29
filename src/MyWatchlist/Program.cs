@@ -71,7 +71,7 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
-// http:// -> https:// (only active when an https:// URL is configured).
+// Optional http:// -> https:// redirect (Https:RedirectHttp, off by default).
 if (https.Enabled && https.RedirectHttp)
     app.UseHttpsRedirection();
 

@@ -11,7 +11,9 @@ ExecStart=/opt/mywatchlist/MyWatchlist
 Restart=always
 RestartSec=10
 Environment=ASPNETCORE_ENVIRONMENT=Production
-# HTTPS on 5001 (self-signed cert, auto-created in /var/lib/mywatchlist); http on 5000 redirects to it
+# HTTP on 5000 (no warnings) and HTTPS on 5001 (self-signed cert, auto-created in /var/lib/mywatchlist).
+# HTTP only: drop the https URL and add  Environment=Https__Enabled=false
+# Force HTTPS: add  Environment=Https__RedirectHttp=true
 Environment=ASPNETCORE_URLS=http://0.0.0.0:5000;https://0.0.0.0:5001
 # Workstation GC keeps memory use low on the Pi
 Environment=DOTNET_gcServer=0

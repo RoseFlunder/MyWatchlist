@@ -8,7 +8,6 @@
     private static string? HintFor(CatalogView v) => v switch
     {
         CatalogView.WhatsNew => "Just added to the services and fresh releases from the last weeks – newest first.",
-        CatalogView.Latest => "Newest releases available on the services (last 6 months).",
         CatalogView.Airing => "Series with episodes aired in the last weeks.",
         _ => null,
     };

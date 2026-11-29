@@ -10,7 +10,7 @@
     --ok: #3ecf8e;
     --danger: #ff5d5d;
     --radius: 12px;
-    --nav-h: 62px;
+    --nav-h: 54px;
     --top-h: 52px;
     --safe-b: env(safe-area-inset-bottom, 0px);
     --safe-t: env(safe-area-inset-top, 0px);
@@ -26,6 +26,16 @@ html, body {
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-size: 15px;
     line-height: 1.4;
+    height: 100%;
+    overflow: hidden; /* the content area scrolls, not the page */
+}
+
+/* App shell sized to the *visible* viewport, so browser toolbars never cover the bottom nav. */
+.app-shell {
+    display: flex; flex-direction: column;
+    height: 100vh;   /* fallback for old browsers */
+    height: 100dvh;
+    height: var(--app-h, 100dvh); /* measured window.innerHeight, set by a script in App.razor */
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -34,7 +44,7 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 
 /* ---------- Top & bottom bars ---------- */
 .topbar {
-    position: sticky; top: 0; z-index: 20;
+    flex: 0 0 auto; z-index: 20;
     height: calc(var(--top-h) + var(--safe-t));
     padding: var(--safe-t) 14px 0;
     display: flex; align-items: center; justify-content: space-between;
@@ -50,14 +60,22 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 }
 
 .content {
-    padding: 10px 12px calc(var(--nav-h) + var(--safe-b) + 16px);
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+}
+.content-inner {
+    padding: 10px 12px 20px;
     max-width: 1400px; margin: 0 auto;
 }
 
 .bottomnav {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    height: calc(var(--nav-h) + var(--safe-b));
-    padding-bottom: var(--safe-b);
+    flex: 0 0 auto; z-index: 30;
+    /* Only a small part of the safe-area inset: the home indicator / gesture bar may overlap the
+       bar's empty bottom edge, which keeps the menu close to the screen edge. */
+    --nav-pad: max(2px, calc(var(--safe-b) - 18px));
+    height: calc(var(--nav-h) + var(--nav-pad));
+    padding-bottom: var(--nav-pad);
     display: flex;
     background: rgba(23, 26, 33, .96);
     backdrop-filter: blur(10px);
@@ -71,6 +89,18 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 .bottomnav a .ico { font-size: 1.3rem; line-height: 1; filter: grayscale(1) opacity(.7); }
 .bottomnav a.active { color: var(--fg); }
 .bottomnav a.active .ico { filter: none; }
+
+/* Firefox for Android (class set in App.razor): menu under the header, and extra room at the bottom
+   so nothing ends up hidden behind Firefox's own bottom toolbar. */
+.nav-top .topbar { order: 0; }
+.nav-top .bottomnav {
+    order: 1;
+    height: var(--nav-h); padding-bottom: 0;
+    border-top: 0; border-bottom: 1px solid var(--bg3);
+}
+.nav-top .content { order: 2; }
+.nav-top .content-inner { padding-bottom: 90px; }
+.nav-top .sheet { padding-bottom: 90px; }
 
 .page-title { font-size: 1.4rem; margin: 6px 2px 8px; }
 .section-title { font-size: 1.05rem; margin: 18px 2px 8px; color: var(--muted); }
@@ -94,6 +124,12 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 }
 .chip.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .chips.views .chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+select.chip.sort {
+    appearance: none; -webkit-appearance: none;
+    padding-right: 14px; font-size: .9rem;
+    max-width: 60vw;
+}
+select.chip.sort option { background: var(--bg2); color: var(--fg); }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
 .filters { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
@@ -166,6 +202,33 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 .card .sub { display: flex; justify-content: space-between; font-size: .74rem; color: var(--muted); }
 .score.ranked { color: var(--accent); font-weight: 700; }
 .card .sub .added { color: var(--accent); font-weight: 600; }
+
+/* ---------- Seen list ---------- */
+.seen-list { display: flex; flex-direction: column; gap: 8px; max-width: 720px; }
+.seen-row {
+    display: flex; gap: 12px; align-items: flex-start;
+    background: var(--bg2); border-radius: var(--radius); padding: 8px;
+}
+.seen-poster {
+    flex: 0 0 64px; height: 96px; padding: 0; border: 0;
+    border-radius: 8px; overflow: hidden; background: var(--bg3);
+}
+.seen-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.seen-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.seen-title {
+    background: none; border: 0; padding: 0; text-align: left;
+    font-weight: 600; font-size: .95rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.seen-sub { color: var(--muted); font-size: .78rem; }
+.seen-rating { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 6px; }
+.rate-sm {
+    min-height: 34px; padding: 0; border-radius: 6px;
+    background: var(--bg3); border: 1px solid transparent;
+    font-size: .8rem; font-weight: 700; color: var(--muted);
+}
+.rate-sm.on { background: rgba(245, 197, 24, .25); color: var(--accent); }
+.rate-sm.current { background: var(--accent); color: var(--accent-fg); }
 
 .load-more, .close {
     display: block; width: 100%; margin: 18px 0 4px; min-height: 46px;

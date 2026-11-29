@@ -39,6 +39,13 @@
         <button class="chip @(Ui.MediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
         <button class="chip @(Ui.MediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
         <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore">⋯ Filter</button>
+        <select class="chip sort @(Ui.Sort != CatalogSort.Default ? "active" : "")" value="@Ui.Sort" @onchange="OnSort" aria-label="Sort">
+            @foreach (var (s, label) in SortOptions)
+            {
+                if (s is CatalogSort.MyRating or CatalogSort.SeenDate && View is not (CatalogView.Seen or CatalogView.Watchlist) && Ui.Sort != s) continue;
+                <option value="@s">↕ @label</option>
+            }
+        </select>
     </div>
     @if (showMore)
     {
@@ -87,12 +94,24 @@ else if (items.Count == 0)
 }
 else
 {
-    <div class="grid">
-        @foreach (var t in items)
-        {
-            <TitleCard Item="t" Providers="Providers" Ranked="View == CatalogView.Unseen" ShowNewness="View == CatalogView.WhatsNew" OnSelect="() => selected = t" />
-        }
-    </div>
+    @if (View == CatalogView.Seen)
+    {
+        <div class="seen-list">
+            @foreach (var t in items)
+            {
+                <SeenRow @key="t.Id" Item="t" OnSelect="() => selected = t" />
+            }
+        </div>
+    }
+    else
+    {
+        <div class="grid">
+            @foreach (var t in items)
+            {
+                <TitleCard Item="t" Providers="Providers" Ranked="View == CatalogView.Unseen" ShowNewness="View == CatalogView.WhatsNew" OnSelect="() => selected = t" />
+            }
+        </div>
+    }
     @if (hasMore)
     {
         <button class="load-more" @onclick="LoadMore" disabled="@loadingMore">@(loadingMore ? "Loading…" : "Load more")</button>
@@ -114,9 +133,19 @@ else
     private static readonly (CatalogView, string)[] DiscoverViews =
     [
         (CatalogView.WhatsNew, "✨ What's new"),
-        (CatalogView.Latest, "📅 Latest releases"),
         (CatalogView.Airing, "📺 New episodes"),
         (CatalogView.Popular, "🔥 Popular"),
+    ];
+
+    private static readonly (CatalogSort, string)[] SortOptions =
+    [
+        (CatalogSort.Default, "Default order"),
+        (CatalogSort.ReleaseDate, "Release date"),
+        (CatalogSort.Rating, "TMDB rating"),
+        (CatalogSort.Popularity, "Popularity"),
+        (CatalogSort.Title, "Title A–Z"),
+        (CatalogSort.MyRating, "My rating"),
+        (CatalogSort.SeenDate, "Recently seen"),
     ];
 
     private const int PageSize = 48;
@@ -148,7 +177,7 @@ else
     }
 
     private CatalogQuery BuildQuery(int skip) => new(View, Ui.ProviderKey, Ui.MediaType, Ui.Genre, Ui.Search,
-        HideObscure: Ui.HideObscure, HideSeen: Ui.HideSeen, Skip: skip, Take: PageSize + 1);
+        HideObscure: Ui.HideObscure, HideSeen: Ui.HideSeen, Sort: Ui.Sort, Skip: skip, Take: PageSize + 1);
 
     private async Task ReloadAsync()
     {
@@ -182,6 +211,12 @@ else
 
     private Task OnSearch(ChangeEventArgs e) { Ui.Search = e.Value?.ToString(); return ReloadAsync(); }
     private Task OnGenre(ChangeEventArgs e) { var v = e.Value?.ToString(); Ui.Genre = string.IsNullOrEmpty(v) ? null : v; return ReloadAsync(); }
+    private Task OnSort(ChangeEventArgs e)
+    {
+        Ui.Sort = Enum.TryParse<CatalogSort>(e.Value?.ToString(), out var s) ? s : CatalogSort.Default;
+        return ReloadAsync();
+    }
+
     private Task SetHideSeen(bool v) { Ui.HideSeen = v; return ReloadAsync(); }
     private Task SetHideObscure(bool v) { Ui.HideObscure = v; return ReloadAsync(); }
 
@@ -207,7 +242,7 @@ else
     private static string EmptyText(CatalogView v) => v switch
     {
         CatalogView.WhatsNew => "Nothing new for these filters right now.",
-        CatalogView.New => "Nothing new detected yet. New arrivals are recognised from the 2nd sync on – check “Latest releases” meanwhile.",
+        CatalogView.New => "Nothing new detected yet. New arrivals are recognised from the 2nd sync on – check “What's new” meanwhile.",
         CatalogView.Watchlist => "Your watchlist is empty. Tap a title and hit 🔖 to add it.",
         CatalogView.Seen => "Nothing marked as seen yet.",
         CatalogView.Unseen => "Nothing left – you have seen it all! 🎉",

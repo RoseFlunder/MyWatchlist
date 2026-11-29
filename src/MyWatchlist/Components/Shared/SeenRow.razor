@@ -1,0 +1,39 @@
+@inject CatalogService Catalog
+
+<div class="seen-row">
+    <button class="seen-poster" @onclick="OnSelect" aria-label="@Item.Name">
+        @if (Item.PosterPath is not null)
+        {
+            <img src="https://image.tmdb.org/t/p/w154@(Item.PosterPath)" alt="" loading="lazy" />
+        }
+    </button>
+    <div class="seen-info">
+        <button class="seen-title" @onclick="OnSelect">@Item.Name</button>
+        <div class="seen-sub">
+            @(Item.MediaType == MediaType.Movie ? "Movie" : "Series")
+            @if (Item.ReleaseDate is { } d) { <text> · @d.Year</text> }
+            @if (Item.SeenAtUtc is { } s) { <text> · seen @s.ToLocalTime().ToString("dd MMM yyyy")</text> }
+        </div>
+        <div class="seen-rating" role="group" aria-label="Your rating">
+            @for (var i = 1; i <= 10; i++)
+            {
+                var v = i;
+                <button class="rate-sm @(Item.MyRating >= v ? "on" : "") @(Item.MyRating == v ? "current" : "")"
+                        @onclick="() => Rate(v)" aria-label="Rate @v">@v</button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TitleView Item { get; set; } = null!;
+    [Parameter] public EventCallback OnSelect { get; set; }
+
+    private async Task Rate(int value)
+    {
+        // Tapping the current rating again clears it.
+        int? newValue = Item.MyRating == value ? null : value;
+        await Catalog.SetRatingAsync(Item.Id, newValue);
+        Item.MyRating = newValue;
+    }
+}

@@ -11,4 +11,5 @@ public sealed class UiState
     public string? Search { get; set; }
     public bool HideObscure { get; set; } = true;
     public bool HideSeen { get; set; } = true;
+    public CatalogSort Sort { get; set; } = CatalogSort.Default;
 }

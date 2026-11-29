@@ -29,10 +29,7 @@ public class CatalogOptions
     public int BaselinePagesPerFeed { get; set; } = 25;
 
     /// <summary>"What's new" includes titles released within this many days (plus detected new arrivals).</summary>
-    public int WhatsNewDays { get; set; } = 60;
-
-    /// <summary>"Latest releases" shows titles released within this many days.</summary>
-    public int RecentReleaseDays { get; set; } = 180;
+    public int WhatsNewDays { get; set; } = 90;
 
     /// <summary>"New on service" shows titles first seen within this many days.</summary>
     public int NewArrivalDays { get; set; } = 30;
@@ -51,8 +48,8 @@ public class HttpsOptions
     /// <summary>Serve https:// URLs with an auto-generated self-signed certificate.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Redirect http:// requests to the https:// endpoint.</summary>
-    public bool RedirectHttp { get; set; } = true;
+    /// <summary>Redirect http:// requests to the https:// endpoint. Off by default: plain HTTP stays usable on the LAN.</summary>
+    public bool RedirectHttp { get; set; }
 
     /// <summary>PFX location. Empty = "https-cert.pfx" next to the SQLite database.</summary>
     public string CertificatePath { get; set; } = "";

@@ -10,8 +10,6 @@ public enum CatalogView
     WhatsNew,
     /// <summary>Titles that appeared on a service after its first (baseline) sync.</summary>
     New,
-    /// <summary>Recently released titles (release / first air date).</summary>
-    Latest,
     /// <summary>Series with episodes that aired recently.</summary>
     Airing,
     /// <summary>Available and not seen yet, best ranked first.</summary>
@@ -29,8 +27,22 @@ public sealed record CatalogQuery(
     string? Search = null,
     bool HideObscure = true,
     bool HideSeen = false,
+    CatalogSort Sort = CatalogSort.Default,
     int Skip = 0,
     int Take = 48);
+
+public enum CatalogSort
+{
+    /// <summary>The view's own order (e.g. newest first for What's new, best ranked for To watch).</summary>
+    Default,
+    ReleaseDate,
+    /// <summary>TMDB score weighted by vote count.</summary>
+    Rating,
+    Popularity,
+    Title,
+    MyRating,
+    SeenDate,
+}
 
 public sealed record ProviderBadge(string Key, bool IsNew);
 
@@ -139,49 +151,62 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                     t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))
                     || (t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= releasedFrom)))
                 .ToListAsync(ct);
-            return candidates
-                .OrderByDescending(v => v.NewnessDate)
-                .ThenByDescending(v => v.NewSinceUtc is not null)
-                .ThenByDescending(v => v.Popularity)
+            IOrderedEnumerable<TitleView> sorted = q.Sort switch
+            {
+                CatalogSort.ReleaseDate => candidates.OrderByDescending(v => v.ReleaseDate),
+                CatalogSort.Rating => candidates.OrderByDescending(v => WeightedRating(v.VoteCount, v.VoteAverage)),
+                CatalogSort.Popularity => candidates.OrderByDescending(v => v.Popularity),
+                CatalogSort.Title => candidates.OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase),
+                CatalogSort.MyRating => candidates.OrderByDescending(v => v.MyRating),
+                CatalogSort.SeenDate => candidates.OrderByDescending(v => v.SeenAtUtc),
+                _ => candidates.OrderByDescending(v => v.NewnessDate).ThenByDescending(v => v.NewSinceUtc is not null),
+            };
+            return sorted.ThenByDescending(v => v.Popularity)
                 .Skip(q.Skip).Take(q.Take)
                 .ToList();
         }
 
+        // 1) which titles belong to the view
         titles = q.View switch
         {
-            CatalogView.New => titles
-                .Where(t => t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider)))
-                .OrderByDescending(t => t.Availabilities
-                    .Where(a => !a.IsBaseline && (provider == null || a.ProviderKey == provider))
-                    .Max(a => a.FirstSeenAtUtc))
-                .ThenByDescending(t => t.Popularity),
-
-            CatalogView.Latest => titles
-                .Where(t => t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= today.AddDays(-opt.RecentReleaseDays))
-                .OrderByDescending(t => t.ReleaseDate).ThenByDescending(t => t.Popularity),
-
-            CatalogView.Airing => titles
-                .Where(t => t.MediaType == MediaType.Tv && t.LastAiringSeenAtUtc >= now.AddDays(-3))
-                .OrderByDescending(t => t.Popularity),
-
-            CatalogView.Unseen => titles
-                .Where(t => t.SeenAtUtc == null)
-                .OrderByDescending(t => t.VoteCount / (t.VoteCount + MinVotesForRanking) * t.VoteAverage
-                                        + MinVotesForRanking / (t.VoteCount + MinVotesForRanking) * MeanVote)
-                .ThenByDescending(t => t.Popularity),
-
-            CatalogView.Popular => titles.OrderByDescending(t => t.Popularity),
-
-            CatalogView.Watchlist => titles.Where(t => t.OnWatchlist).OrderBy(t => t.SeenAtUtc != null).ThenByDescending(t => t.UpdatedAtUtc),
-
-            CatalogView.Seen => titles.Where(t => t.SeenAtUtc != null)
-                .OrderByDescending(t => t.MyRating).ThenByDescending(t => t.SeenAtUtc),
-
+            CatalogView.New => titles.Where(t => t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))),
+            CatalogView.Airing => titles.Where(t => t.MediaType == MediaType.Tv && t.LastAiringSeenAtUtc >= now.AddDays(-3)),
+            CatalogView.Unseen => titles.Where(t => t.SeenAtUtc == null),
+            CatalogView.Watchlist => titles.Where(t => t.OnWatchlist),
+            CatalogView.Seen => titles.Where(t => t.SeenAtUtc != null),
             _ => titles,
         };
 
-        return await Project(titles.Skip(q.Skip).Take(q.Take)).ToListAsync(ct);
+        // 2) order: the chosen sort, or the view's natural order
+        var ordered = q.Sort switch
+        {
+            CatalogSort.ReleaseDate => titles.OrderByDescending(t => t.ReleaseDate),
+            CatalogSort.Rating => OrderByWeightedRating(titles),
+            CatalogSort.Popularity => titles.OrderByDescending(t => t.Popularity),
+            CatalogSort.Title => titles.OrderBy(t => t.Name),
+            CatalogSort.MyRating => titles.OrderByDescending(t => t.MyRating),
+            CatalogSort.SeenDate => titles.OrderByDescending(t => t.SeenAtUtc),
+            _ => q.View switch
+            {
+                CatalogView.New => titles.OrderByDescending(t => t.Availabilities
+                    .Where(a => !a.IsBaseline && (provider == null || a.ProviderKey == provider))
+                    .Max(a => a.FirstSeenAtUtc)),
+                CatalogView.Unseen => OrderByWeightedRating(titles),
+                CatalogView.Watchlist => titles.OrderBy(t => t.SeenAtUtc != null).ThenByDescending(t => t.UpdatedAtUtc),
+                CatalogView.Seen => titles.OrderByDescending(t => t.MyRating).ThenByDescending(t => t.SeenAtUtc),
+                _ => titles.OrderByDescending(t => t.Popularity),
+            },
+        };
+
+        return await Project(ordered.ThenByDescending(t => t.Popularity).ThenBy(t => t.Id).Skip(q.Skip).Take(q.Take)).ToListAsync(ct);
     }
+
+    private static IOrderedQueryable<Title> OrderByWeightedRating(IQueryable<Title> titles) =>
+        titles.OrderByDescending(t => t.VoteCount / (t.VoteCount + MinVotesForRanking) * t.VoteAverage
+                                      + MinVotesForRanking / (t.VoteCount + MinVotesForRanking) * MeanVote);
+
+    private static double WeightedRating(int voteCount, double voteAverage) =>
+        voteCount / (voteCount + MinVotesForRanking) * voteAverage + MinVotesForRanking / (voteCount + MinVotesForRanking) * MeanVote;
 
     public async Task<Dictionary<(int, MediaType), string>> GetGenresAsync(CancellationToken ct = default)
     {

@@ -1,26 +1,34 @@
 ﻿@inherits LayoutComponentBase
 @implements IDisposable
 @inject SyncStatus Sync
+@inject NavigationManager Nav
+@inject IJSRuntime JS
 
-<header class="topbar">
-    <a class="brand" href="/">🎬 MyWatchlist</a>
-    @if (Sync.IsRunning)
-    {
-        <a class="sync-pill" href="/status" title="@Sync.Message"><span class="spinner"></span> Syncing</a>
-    }
-</header>
+@* App shell: header + scrolling content + bottom nav, sized to the visible screen (100dvh),
+   so mobile browser toolbars can never cover the bottom nav. *@
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="/">🎬 MyWatchlist</a>
+        @if (Sync.IsRunning)
+        {
+            <a class="sync-pill" href="/status" title="@Sync.Message"><span class="spinner"></span> Syncing</a>
+        }
+    </header>
 
-<main class="content">
-    @Body
-</main>
+    <main class="content" id="app-scroll">
+        <div class="content-inner">
+            @Body
+        </div>
+    </main>
 
-<nav class="bottomnav">
-    <NavLink href="/" Match="NavLinkMatch.All"><span class="ico">✨</span><span>Discover</span></NavLink>
-    <NavLink href="/unseen"><span class="ico">🏆</span><span>To watch</span></NavLink>
-    <NavLink href="/watchlist"><span class="ico">🔖</span><span>Watchlist</span></NavLink>
-    <NavLink href="/seen"><span class="ico">✅</span><span>Seen</span></NavLink>
-    <NavLink href="/status"><span class="ico">⚙️</span><span>Status</span></NavLink>
-</nav>
+    <nav class="bottomnav">
+        <NavLink href="/" Match="NavLinkMatch.All"><span class="ico">✨</span><span>Discover</span></NavLink>
+        <NavLink href="/unseen"><span class="ico">🏆</span><span>To watch</span></NavLink>
+        <NavLink href="/watchlist"><span class="ico">🔖</span><span>Watchlist</span></NavLink>
+        <NavLink href="/seen"><span class="ico">✅</span><span>Seen</span></NavLink>
+        <NavLink href="/status"><span class="ico">⚙️</span><span>Status</span></NavLink>
+    </nav>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -29,7 +37,25 @@
 </div>
 
 @code {
-    protected override void OnInitialized() => Sync.Changed += OnSyncChanged;
+    protected override void OnInitialized()
+    {
+        Sync.Changed += OnSyncChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
     private void OnSyncChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => Sync.Changed -= OnSyncChanged;
+
+    // The content area scrolls instead of the window, so reset it when switching tabs.
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        try { await JS.InvokeVoidAsync("mwScrollTop"); }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        Sync.Changed -= OnSyncChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 }

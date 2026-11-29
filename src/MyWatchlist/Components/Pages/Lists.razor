@@ -37,7 +37,7 @@
     private static string? HintFor(CatalogView v) => v switch
     {
         CatalogView.Unseen => "Everything available that you haven't seen yet – best ranked first (TMDB score, weighted by vote count).",
-        CatalogView.Seen => "Sorted by your rating.",
+        CatalogView.Seen => "Tap a number to change your rating (tap it again to clear). Tap the poster for details.",
         _ => null,
     };
 }
