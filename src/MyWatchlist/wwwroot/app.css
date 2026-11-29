@@ -144,6 +144,11 @@ select.chip.sort option { background: var(--bg2); color: var(--fg); }
     border: 1px solid var(--bg3); border-radius: 10px;
     font-size: 16px; /* prevents iOS zoom on focus */
 }
+.genre-chips {
+    grid-column: span 2;
+    display: flex; flex-wrap: wrap; gap: 6px;
+}
+.chip.small { min-height: 32px; padding: 4px 11px; font-size: .82rem; }
 .toggle { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); min-height: 36px; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 

@@ -51,13 +51,14 @@
     {
         <div class="more-filters">
             <input type="search" placeholder="Search title…" value="@Ui.Search" @onchange="OnSearch" />
-            <select value="@(Ui.Genre ?? "")" @onchange="OnGenre">
-                <option value="">All genres</option>
-                @foreach (var g in genres)
+            <div class="genre-chips" role="group" aria-label="Genre">
+                <button class="chip small @(Ui.Genre is null ? "active" : "")" @onclick="() => SetGenre(null)">All genres</button>
+                @foreach (var g in VisibleGenres)
                 {
-                    <option value="@g">@g</option>
+                    var name = g;
+                    <button class="chip small @(Ui.Genre == name ? "active" : "")" @onclick="() => SetGenre(name)">@name</button>
                 }
-            </select>
+            </div>
             @if (View is not (CatalogView.Seen or CatalogView.Unseen))
             {
                 <label class="toggle"><input type="checkbox" checked="@Ui.HideSeen" @onchange="e => SetHideSeen((bool)e.Value!)" /> Hide seen</label>
@@ -205,12 +206,15 @@ else
     {
         Ui.MediaType = t;
         genres = await Catalog.GetGenreNamesAsync(t);
-        if (Ui.Genre is not null && !genres.Contains(Ui.Genre)) Ui.Genre = null;
         await ReloadAsync();
     }
 
     private Task OnSearch(ChangeEventArgs e) { Ui.Search = e.Value?.ToString(); return ReloadAsync(); }
-    private Task OnGenre(ChangeEventArgs e) { var v = e.Value?.ToString(); Ui.Genre = string.IsNullOrEmpty(v) ? null : v; return ReloadAsync(); }
+    private Task SetGenre(string? genre) { Ui.Genre = genre; return ReloadAsync(); }
+
+    // Keep the selected genre listed even if the current type has no such genre (e.g. TMDB has no "Horror" for series).
+    private IEnumerable<string> VisibleGenres =>
+        Ui.Genre is { } sel && !genres.Contains(sel) ? genres.Append(sel).Order() : genres;
     private Task OnSort(ChangeEventArgs e)
     {
         Ui.Sort = Enum.TryParse<CatalogSort>(e.Value?.ToString(), out var s) ? s : CatalogSort.Default;
