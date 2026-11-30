@@ -4,13 +4,21 @@
 @inject IOptionsMonitor<CatalogOptions> CatalogOpts
 @inject TmdbClient Tmdb
 @inject SyncStatus Sync
+@inject HostInfo Host
 @implements IDisposable
 
 @if (!Tmdb.IsConfigured)
 {
     <div class="notice">
-        <strong>TMDB API key missing.</strong> Set the environment variable <code>Tmdb__ApiKey</code>
-        to your TMDB “API Read Access Token” and restart the app.
+        @if (Host?.SettingsPath is { } settings)
+        {
+            <span><strong>TMDB API key missing.</strong> <a href="@settings">Open settings</a> and enter your TMDB “API Read Access Token”.</span>
+        }
+        else
+        {
+            <strong>TMDB API key missing.</strong> <text>Set the environment variable <code>Tmdb__ApiKey</code>
+            to your TMDB “API Read Access Token” and restart the app.</text>
+        }
     </div>
 }
 

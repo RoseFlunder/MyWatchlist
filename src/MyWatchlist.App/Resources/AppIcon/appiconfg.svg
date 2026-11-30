@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 456 456" width="456" height="456">
+  <!-- Clapperboard, kept inside the adaptive-icon safe zone (center ~60%) -->
+  <g transform="translate(108 110) scale(0.75)">
+    <rect x="0" y="72" width="320" height="230" rx="28" fill="#F5C518"/>
+    <path d="M0 72 L54 18 H110 L56 72 Z M110 72 L164 18 H220 L166 72 Z M220 72 L274 18 H320 V42 L290 72 Z" fill="#F5C518"/>
+    <path d="M130 137 L220 187 L130 237 Z" fill="#0F1115"/>
+  </g>
+</svg>

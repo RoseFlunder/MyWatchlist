@@ -104,6 +104,23 @@ The app listens on **`http://<pi-ip>:5000`** (unencrypted) and **`https://<pi-ip
 
 > Note: there's no login. Keep the app on your home network, or put it behind a reverse proxy with auth / Tailscale if you want access from outside.
 
+## Android app
+
+`src/MyWatchlist.App` is a .NET MAUI Blazor Hybrid app with the same UI as the website. It has its own database on the phone and loads the catalog directly from TMDB, so it also works away from home.
+
+**Build and install:**
+
+```powershell
+./deploy/publish-android.ps1                              # build APK, offer it on the local server
+./deploy/publish-android.ps1 -Target pi@raspberrypi.local # ...and on the Pi
+```
+
+Then on the phone, open the website → **Status → "📱 Install the Android app (APK)"**. Android asks once to allow installing apps from your browser. The APK is signed with the .NET debug key, which is fine for installing it yourself (sideloading), but not for the Play Store.
+
+**First start:** Status → App settings → paste the TMDB "API Read Access Token". The catalog then loads (about 1–2 minutes) and refreshes automatically every 12 hours when the app is opened.
+
+Requirements for building: .NET 11 SDK with the MAUI Android workload (comes with Visual Studio 2026). The app targets `net11.0-android`; the website and Pi build stay on .NET 10.
+
 ## Development
 
 ### Projects
@@ -112,7 +129,8 @@ The app listens on **`http://<pi-ip>:5000`** (unencrypted) and **`https://<pi-ip
 |---|---|
 | `src/MyWatchlist.Core` | Data model + migrations, TMDB client, catalog queries, TMDB sync, sync contracts and the "newest wins" merge. Shared by website and app |
 | `src/MyWatchlist.UI` | The Blazor UI as a Razor class library: pages, components, `app.css`, `app.js`. Shared by website and app |
-| `src/MyWatchlist` | The website / home server: host page, HTTPS, background TMDB sync, sync API |
+| `src/MyWatchlist` | The website / home server: host page, HTTPS, background TMDB sync, sync API, APK download |
+| `src/MyWatchlist.App` | The Android app (MAUI Blazor Hybrid): local SQLite, settings page, catalog refresh on app start |
 
 - Schema changes: `dotnet ef migrations add <Name> -p src/MyWatchlist.Core -s src/MyWatchlist -o Data/Migrations` (the tool is in `dotnet-tools.json`, so run `dotnet tool restore` first). Migrations are applied automatically on startup.
 

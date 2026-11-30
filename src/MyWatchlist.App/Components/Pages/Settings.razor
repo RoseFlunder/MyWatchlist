@@ -1,0 +1,68 @@
+﻿@page "/settings"
+@inject AppSettings AppConfig
+@inject CatalogSyncService CatalogSync
+@inject NavigationManager Nav
+
+<PageTitle>Settings · Watchlist</PageTitle>
+
+<h1 class="page-title">Settings</h1>
+
+<section class="panel form">
+    <label>
+        <span>TMDB API Read Access Token</span>
+        <input type="password" @bind="apiKey" placeholder="eyJ…" autocomplete="off" spellcheck="false" />
+        <small class="muted">themoviedb.org → Settings → API. Later this can come from your home server automatically.</small>
+    </label>
+    <label>
+        <span>Region (country for streaming availability)</span>
+        <input @bind="region" maxlength="2" placeholder="DE" />
+    </label>
+    <label>
+        <span>Language for titles and descriptions</span>
+        <select @bind="language">
+            <option value="en-US">English</option>
+            <option value="de-DE">Deutsch</option>
+        </select>
+    </label>
+</section>
+
+<button class="action save" @onclick="Save">Save</button>
+@if (message is not null)
+{
+    <p class="muted">@message</p>
+}
+
+@code {
+    private string apiKey = "";
+    private string region = "";
+    private string language = "";
+    private string? message;
+
+    protected override void OnInitialized()
+    {
+        apiKey = AppConfig.TmdbApiKey;
+        region = AppConfig.Region;
+        language = AppConfig.Language;
+    }
+
+    private void Save()
+    {
+        var keyChanged = apiKey.Trim() != AppConfig.TmdbApiKey;
+        var catalogChanged = keyChanged || region.Trim().ToUpperInvariant() != AppConfig.Region || language != AppConfig.Language;
+
+        AppConfig.TmdbApiKey = apiKey;
+        AppConfig.Region = region;
+        AppConfig.Language = language;
+
+        if (catalogChanged && !string.IsNullOrWhiteSpace(AppConfig.TmdbApiKey))
+        {
+            // Load the catalog right away with the new settings, then show what's new.
+            _ = Task.Run(() => CatalogSync.RunAsync(CancellationToken.None));
+            Nav.NavigateTo("");
+        }
+        else
+        {
+            message = "Saved.";
+        }
+    }
+}

@@ -24,6 +24,11 @@ if (!Path.IsPathRooted(csb.DataSource))
 Directory.CreateDirectory(Path.GetDirectoryName(csb.DataSource)!);
 builder.Services.AddDbContextFactory<AppDbContext>(o => o.UseSqlite(csb.ToString()));
 
+// Android app download: deploy/publish-android.ps1 puts MyWatchlist.apk into "downloads" next to the database.
+var downloadsDir = Path.Combine(Path.GetDirectoryName(csb.DataSource)!, "downloads");
+Directory.CreateDirectory(downloadsDir);
+const string ApkName = "MyWatchlist.apk";
+
 // HTTPS: every https:// URL in ASPNETCORE_URLS / --urls gets a self-signed certificate (created next to the DB).
 var https = builder.Configuration.GetSection(HttpsOptions.Section).Get<HttpsOptions>() ?? new HttpsOptions();
 if (https.Enabled)
@@ -50,6 +55,11 @@ builder.Services.AddSingleton<SyncStatus>();
 builder.Services.AddSingleton<CatalogSyncService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<HomeSyncService>();
+builder.Services.AddSingleton(new HostInfo
+{
+    IsApp = false,
+    AppDownloadUrl = () => File.Exists(Path.Combine(downloadsDir, ApkName)) ? $"download/{ApkName}" : null,
+});
 builder.Services.AddScoped<UiState>();
 builder.Services.AddHostedService<SyncWorker>();
 
@@ -83,6 +93,16 @@ if (https.Enabled && https.RedirectHttp)
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
+// /download/MyWatchlist.apk – the Android app, for installing it on the phone via the browser.
+var apkTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+apkTypes.Mappings[".apk"] = "application/vnd.android.package-archive";
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(downloadsDir),
+    RequestPath = "/download",
+    ContentTypeProvider = apkTypes,
+});
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies(typeof(Routes).Assembly); // pages from MyWatchlist.UI

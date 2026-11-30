@@ -5,11 +5,21 @@
 @inject SyncStatus Sync
 @inject TmdbClient Tmdb
 @inject IOptionsMonitor<CatalogOptions> CatalogOpts
+@inject HostInfo Host
 @implements IDisposable
 
 <PageTitle>Status · MyWatchlist</PageTitle>
 
 <h1 class="page-title">Status</h1>
+
+@if (Host.SettingsPath is { } settings)
+{
+    <a class="action settings-link" href="@settings">⚙️ App settings</a>
+}
+@if (Host.AppDownloadUrl?.Invoke() is { } apk)
+{
+    <a class="action settings-link" href="@apk" download>📱 Install the Android app (APK)</a>
+}
 
 <section class="panel">
     <div class="row"><span>TMDB</span><strong>@(Tmdb.IsConfigured ? "configured" : "API key missing")</strong></div>
