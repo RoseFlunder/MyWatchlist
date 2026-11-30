@@ -20,6 +20,10 @@
 {
     <a class="action settings-link" href="@apk" download>📱 Install the Android app (APK)</a>
 }
+@if (Host.StatusPanel is { } panel)
+{
+    <DynamicComponent Type="panel" />
+}
 
 <section class="panel">
     <div class="row"><span>TMDB</span><strong>@(Tmdb.IsConfigured ? "configured" : "API key missing")</strong></div>

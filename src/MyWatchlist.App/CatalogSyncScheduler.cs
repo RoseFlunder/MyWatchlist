@@ -15,6 +15,7 @@ public sealed class CatalogSyncScheduler(
     TmdbClient tmdb,
     IDbContextFactory<AppDbContext> dbFactory,
     IOptionsMonitor<CatalogOptions> options,
+    AppSettings settings,
     ILogger<CatalogSyncScheduler> logger)
 {
     public void RunIfDue() => _ = Task.Run(async () =>
@@ -33,6 +34,9 @@ public sealed class CatalogSyncScheduler(
     {
         if (!tmdb.IsConfigured) return false;
         var interval = TimeSpan.FromHours(Math.Max(0.25, options.CurrentValue.SyncIntervalHours));
+
+        // At home the catalog comes from the server – no need to ask TMDB as well.
+        if (settings.LastHomeCatalogUtc is { } home && DateTime.UtcNow - home < interval) return false;
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var succeeded = db.SyncRuns.Where(r => r.Succeeded);

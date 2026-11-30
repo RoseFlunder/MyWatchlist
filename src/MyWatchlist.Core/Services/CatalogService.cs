@@ -225,6 +225,9 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
 
     // Every personal change stamps PersonalUpdatedAtUtc (for "newest wins") and PersonalSeq (for "what changed since").
 
+    /// <summary>Raised after watchlist / seen / rating changed (the app uses it to push changes home soon).</summary>
+    public event Action? PersonalDataChanged;
+
     public async Task SetWatchlistAsync(int titleId, bool on, CancellationToken ct = default)
     {
         var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
@@ -234,6 +237,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .SetProperty(t => t.OnWatchlist, on)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
+        PersonalDataChanged?.Invoke();
     }
 
     /// <summary>Marks a title seen (now) or unseen. Unseen also clears your rating.</summary>
@@ -255,6 +259,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                     .SetProperty(t => t.MyRating, (int?)null)
                     .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalSeq, seq), ct);
+        PersonalDataChanged?.Invoke();
         return value;
     }
 
@@ -270,6 +275,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .SetProperty(t => t.SeenAtUtc, t => rating != null && t.SeenAtUtc == null ? now : t.SeenAtUtc)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
+        PersonalDataChanged?.Invoke();
     }
 
     public async Task<List<SyncRun>> GetRecentSyncRunsAsync(int take = 20, CancellationToken ct = default)

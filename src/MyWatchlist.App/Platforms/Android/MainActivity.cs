@@ -13,9 +13,8 @@ public class MainActivity : MauiAppCompatActivity
         base.OnCreate(savedInstanceState);
 
         // Dark app: light status bar / navigation bar icons.
-        if (Window is { } window)
+        if (Window is { } window && WindowCompat.GetInsetsController(window, window.DecorView) is { } insets)
         {
-            var insets = WindowCompat.GetInsetsController(window, window.DecorView);
             insets.AppearanceLightStatusBars = false;
             insets.AppearanceLightNavigationBars = false;
         }

@@ -287,6 +287,8 @@ select.chip.sort option { background: var(--bg2); color: var(--fg); }
     border: 1px solid var(--bg3); border-radius: 10px;
     font-size: 16px;
 }
+.panel.form .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.panel.form .test-result { font-size: .82rem; }
 .action.save { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .action.settings-link { display: flex; width: 100%; margin-bottom: 12px; color: var(--fg); }
 .action.small { min-height: 38px; padding: 6px 14px; }

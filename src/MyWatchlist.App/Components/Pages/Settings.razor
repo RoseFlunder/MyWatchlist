@@ -1,17 +1,42 @@
 ﻿@page "/settings"
 @inject AppSettings AppConfig
 @inject CatalogSyncService CatalogSync
+@inject CatalogSyncScheduler Scheduler
+@inject HomeSyncClient HomeSync
 @inject NavigationManager Nav
 
 <PageTitle>Settings · Watchlist</PageTitle>
 
 <h1 class="page-title">Settings</h1>
 
+<h2 class="section-title">Home server</h2>
+<section class="panel form">
+    <label>
+        <span>Address of your MyWatchlist server</span>
+        <input @bind="serverUrl" placeholder="http://192.168.0.94:5110" inputmode="url" autocomplete="off" spellcheck="false" />
+        <small class="muted">At home, the app syncs watchlist, seen and ratings with it and takes over its catalog and TMDB key. Use the http address (port 5110 / 5000 on the Pi).</small>
+    </label>
+    <label>
+        <span>Sync token (only if set on the server)</span>
+        <input type="password" @bind="syncToken" autocomplete="off" spellcheck="false" />
+    </label>
+    <div class="row">
+        <button class="action small" disabled="@testing" @onclick="TestConnection">
+            @if (testing) { <span class="spinner"></span> } else { <text>Test connection</text> }
+        </button>
+        @if (testResult is not null)
+        {
+            <span class="muted test-result">@testResult</span>
+        }
+    </div>
+</section>
+
+<h2 class="section-title">TMDB</h2>
 <section class="panel form">
     <label>
         <span>TMDB API Read Access Token</span>
-        <input type="password" @bind="apiKey" placeholder="eyJ…" autocomplete="off" spellcheck="false" />
-        <small class="muted">themoviedb.org → Settings → API. Later this can come from your home server automatically.</small>
+        <input type="password" @bind="apiKey" placeholder="@(string.IsNullOrEmpty(serverUrl) ? "eyJ…" : "comes from the home server")" autocomplete="off" spellcheck="false" />
+        <small class="muted">Not needed if your home server shares it. Otherwise: themoviedb.org → Settings → API.</small>
     </label>
     <label>
         <span>Region (country for streaming availability)</span>
@@ -33,30 +58,75 @@
 }
 
 @code {
+    private string serverUrl = "";
+    private string syncToken = "";
     private string apiKey = "";
     private string region = "";
     private string language = "";
     private string? message;
+    private string? testResult;
+    private bool testing;
 
     protected override void OnInitialized()
     {
+        serverUrl = AppConfig.ServerUrl.TrimEnd('/');
+        syncToken = AppConfig.SyncToken;
         apiKey = AppConfig.TmdbApiKey;
         region = AppConfig.Region;
         language = AppConfig.Language;
     }
 
+    private async Task TestConnection()
+    {
+        if (string.IsNullOrWhiteSpace(serverUrl)) { testResult = "Enter an address first."; return; }
+        testing = true;
+        testResult = null;
+        try
+        {
+            var info = await HomeSync.GetInfoAsync(serverUrl, syncToken);
+            testResult = $"✅ Connected to {info.Server} ({info.Region}, {string.Join(", ", info.Providers.Select(p => p.Name))})"
+                + (info.TmdbApiKey is null ? " – server doesn't share the TMDB key." : ".");
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            testResult = "❌ Server needs a (different) sync token.";
+        }
+        catch (Exception ex)
+        {
+            testResult = "❌ Not reachable: " + HomeSyncClient.Describe(ex);
+        }
+        finally
+        {
+            testing = false;
+        }
+    }
+
     private void Save()
     {
-        var keyChanged = apiKey.Trim() != AppConfig.TmdbApiKey;
-        var catalogChanged = keyChanged || region.Trim().ToUpperInvariant() != AppConfig.Region || language != AppConfig.Language;
+        var serverChanged = AppSettings.NormalizeServerUrl(serverUrl) != AppConfig.ServerUrl;
+        var catalogChanged = apiKey.Trim() != AppConfig.TmdbApiKey
+            || region.Trim().ToUpperInvariant() != AppConfig.Region
+            || language != AppConfig.Language;
 
+        if (serverChanged) AppConfig.ResetHomeSync();
+        AppConfig.ServerUrl = serverUrl;
+        AppConfig.SyncToken = syncToken;
         AppConfig.TmdbApiKey = apiKey;
         AppConfig.Region = region;
         AppConfig.Language = language;
 
-        if (catalogChanged && !string.IsNullOrWhiteSpace(AppConfig.TmdbApiKey))
+        if (!string.IsNullOrEmpty(AppConfig.ServerUrl) && (serverChanged || catalogChanged))
         {
-            // Load the catalog right away with the new settings, then show what's new.
+            // Home first (brings key + catalog); fall back to TMDB directly if the server isn't reachable.
+            _ = Task.Run(async () =>
+            {
+                await HomeSync.SyncAsync();
+                Scheduler.RunIfDue();
+            });
+            Nav.NavigateTo("status");
+        }
+        else if (catalogChanged && !string.IsNullOrWhiteSpace(AppConfig.TmdbApiKey))
+        {
             _ = Task.Run(() => CatalogSync.RunAsync(CancellationToken.None));
             Nav.NavigateTo("");
         }

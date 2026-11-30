@@ -117,7 +117,15 @@ The app listens on **`http://<pi-ip>:5000`** (unencrypted) and **`https://<pi-ip
 
 Then on the phone, open the website → **Status → "📱 Install the Android app (APK)"**. Android asks once to allow installing apps from your browser. The APK is signed with the .NET debug key, which is fine for installing it yourself (sideloading), but not for the Play Store.
 
-**First start:** Status → App settings → paste the TMDB "API Read Access Token". The catalog then loads (about 1–2 minutes) and refreshes automatically every 12 hours when the app is opened.
+**First start (at home):** Status → App settings → **Home server** → enter `http://<server-ip>:5110` (Pi: port 5000) → *Test connection* → *Save*. The app then takes over the TMDB key, the catalog and all watchlist/seen/ratings from the server; nothing else needs to be typed. Without a home server, paste the TMDB "API Read Access Token" under *TMDB* instead.
+
+**How syncing works:**
+
+- **At home** (server reachable): on app start, when the app comes back to the foreground, when Wi-Fi connects, a few seconds after each of your own changes, and with *Status → Home server → Sync now*.
+  - Watchlist, seen and ratings go both ways. If the same title was changed on two devices, the newer change wins.
+  - The catalog, including "new on service", comes from the server.
+- **Away:** the app works with its own copy. It refreshes the catalog directly from TMDB (at most every 12 h) and keeps your changes until it reaches the server again. The Status page shows "🏠 Not at home".
+- The app talks to the server over plain **http**, since the server's https certificate is self-signed. Use the http port.
 
 Requirements for building: .NET 11 SDK with the MAUI Android workload (comes with Visual Studio 2026). The app targets `net11.0-android`; the website and Pi build stay on .NET 10.
 
@@ -130,7 +138,7 @@ Requirements for building: .NET 11 SDK with the MAUI Android workload (comes wit
 | `src/MyWatchlist.Core` | Data model + migrations, TMDB client, catalog queries, TMDB sync, sync contracts and the "newest wins" merge. Shared by website and app |
 | `src/MyWatchlist.UI` | The Blazor UI as a Razor class library: pages, components, `app.css`, `app.js`. Shared by website and app |
 | `src/MyWatchlist` | The website / home server: host page, HTTPS, background TMDB sync, sync API, APK download |
-| `src/MyWatchlist.App` | The Android app (MAUI Blazor Hybrid): local SQLite, settings page, catalog refresh on app start |
+| `src/MyWatchlist.App` | The Android app (MAUI Blazor Hybrid): local SQLite, settings page, TMDB refresh, home sync (`HomeSyncClient`) |
 
 - Schema changes: `dotnet ef migrations add <Name> -p src/MyWatchlist.Core -s src/MyWatchlist -o Data/Migrations` (the tool is in `dotnet-tools.json`, so run `dotnet tool restore` first). Migrations are applied automatically on startup.
 

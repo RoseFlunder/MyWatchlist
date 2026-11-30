@@ -1,0 +1,39 @@
+@* Home-server sync section on the Status page (app only). *@
+@inject HomeSyncClient HomeSync
+@inject AppSettings AppConfig
+@implements IDisposable
+
+<h2 class="section-title">Home server</h2>
+<section class="panel">
+    @if (string.IsNullOrEmpty(AppConfig.ServerUrl))
+    {
+        <p class="muted">Not set up. Enter your home server's address under <a href="settings">App settings</a> to sync watchlist, seen and ratings at home.</p>
+    }
+    else
+    {
+        <div class="row"><span>Server</span><strong>@AppConfig.ServerUrl.TrimEnd('/')</strong></div>
+        <div class="row">
+            <span>Last sync</span>
+            <strong>@(AppConfig.LastHomeSyncUtc?.ToLocalTime().ToString("dd.MM. HH:mm") ?? "never")</strong>
+        </div>
+        <div class="row">
+            <span>@(State.Reachable == false ? "🏠 Not at home" : State.Reachable == true ? "🏠 At home" : "")</span>
+            <button class="action small" disabled="@State.IsRunning" @onclick="SyncNow">
+                @if (State.IsRunning) { <span class="spinner"></span> } else { <text>Sync now</text> }
+            </button>
+        </div>
+        @if (State.Message is not null)
+        {
+            <p class="muted">@State.Message</p>
+        }
+    }
+</section>
+
+@code {
+    private HomeSyncState State => HomeSync.State;
+
+    protected override void OnInitialized() => State.Changed += OnChanged;
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void SyncNow() => _ = Task.Run(() => HomeSync.SyncAsync());
+    public void Dispose() => State.Changed -= OnChanged;
+}

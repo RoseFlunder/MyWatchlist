@@ -1,6 +1,17 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using MyWatchlist.Data;
 
 namespace MyWatchlist.Sync;
+
+/// <summary>JSON settings matching the server's sync API (camelCase, enums as strings).</summary>
+public static class SyncJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+}
 
 // Data exchanged between the Android app and the home server (/api/sync/*).
 // Titles are identified by (TmdbId, MediaType) – database ids differ between devices.

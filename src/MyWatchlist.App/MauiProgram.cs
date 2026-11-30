@@ -49,7 +49,17 @@ public static class MauiProgram
         builder.Services.AddSingleton<CatalogSyncService>();
         builder.Services.AddSingleton<CatalogService>();
         builder.Services.AddSingleton<CatalogSyncScheduler>();
-        builder.Services.AddSingleton(new HostInfo { IsApp = true, SettingsPath = "settings" });
+
+        // Sync with the home server (address set in the app settings, per request).
+        builder.Services.AddHttpClient(HomeSyncClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
+        builder.Services.AddSingleton<HomeSyncClient>();
+
+        builder.Services.AddSingleton(new HostInfo
+        {
+            IsApp = true,
+            SettingsPath = "settings",
+            StatusPanel = typeof(Components.HomeSyncPanel),
+        });
         builder.Services.AddScoped<UiState>();
 
         var app = builder.Build();
