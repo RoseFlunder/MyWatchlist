@@ -41,23 +41,6 @@ public class CatalogOptions
     public int AiringWindowDays { get; set; } = 21;
 }
 
-public class HttpsOptions
-{
-    public const string Section = "Https";
-
-    /// <summary>Serve https:// URLs with an auto-generated self-signed certificate.</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>Redirect http:// requests to the https:// endpoint. Off by default: plain HTTP stays usable on the LAN.</summary>
-    public bool RedirectHttp { get; set; }
-
-    /// <summary>PFX location. Empty = "https-cert.pfx" next to the SQLite database.</summary>
-    public string CertificatePath { get; set; } = "";
-
-    /// <summary>Additional host names to include in the certificate (e.g. "watchlist.home").</summary>
-    public List<string> ExtraHostNames { get; set; } = [];
-}
-
 public class ProviderOptions
 {
     public string Key { get; set; } = "";

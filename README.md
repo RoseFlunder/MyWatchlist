@@ -70,6 +70,7 @@ HTTP and HTTPS work side by side. Set `Https__RedirectHttp=true` to force everyo
 | `Catalog:SyncIntervalHours` | 6 | Automatic sync interval |
 | `Catalog:PagesPerFeed` / `BaselinePagesPerFeed` | 5 / 25 | Pages of 20 titles per feed, for normal and first syncs |
 | `Catalog:NewArrivalDays` | 30 | How long a title counts as "new" |
+| `SyncApi:Token` / `SyncApi:ShareTmdbKey` | empty / `true` | Optional shared secret for the sync API; whether the app gets the TMDB key from the server |
 | `ConnectionStrings:Default` | `Data Source=App_Data/mywatchlist.db` | SQLite file (relative to the app folder) |
 
 ## How "new" works
@@ -105,8 +106,27 @@ The app listens on **`http://<pi-ip>:5000`** (unencrypted) and **`https://<pi-ip
 
 ## Development
 
-- Schema changes: `dotnet ef migrations add <Name> -p src/MyWatchlist -o Data/Migrations` (the tool is in `dotnet-tools.json`, so run `dotnet tool restore` first). Migrations are applied automatically on startup.
-- Code layout: `Tmdb/` (API client), `Sync/` (background sync), `Services/CatalogService.cs` (queries, seen/rating), `Components/` (Blazor UI).
+### Projects
+
+| Project | What it contains |
+|---|---|
+| `src/MyWatchlist.Core` | Data model + migrations, TMDB client, catalog queries, TMDB sync, sync contracts and the "newest wins" merge. Shared by website and app |
+| `src/MyWatchlist.UI` | The Blazor UI as a Razor class library: pages, components, `app.css`, `app.js`. Shared by website and app |
+| `src/MyWatchlist` | The website / home server: host page, HTTPS, background TMDB sync, sync API |
+
+- Schema changes: `dotnet ef migrations add <Name> -p src/MyWatchlist.Core -s src/MyWatchlist -o Data/Migrations` (the tool is in `dotnet-tools.json`, so run `dotnet tool restore` first). Migrations are applied automatically on startup.
+
+### Sync API (for the Android app)
+
+The server offers a small JSON API under `/api/sync`. Titles are matched by TMDB id + type.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/sync/info` | Server time, region/language, services and (if `SyncApi:ShareTmdbKey`) the TMDB key |
+| `POST /api/sync/personal` | Send `{ since, changes[] }` with watchlist/seen/rating changes; get back everything changed on the server since `since` plus the next cursor. The newest change (by `UpdatedAtUtc`) wins |
+| `GET /api/sync/catalog?since=&afterId=&take=` | Catalog titles with availability ("new on service" info), changed since a cursor, in pages (`hasMore`, `nextSince`, `nextAfterId`) |
+
+Set `SyncApi:Token` (env `SyncApi__Token`) to require an `X-Sync-Token` header. Without it, anyone on your network can use the API, just like the website.
 
 ---
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by JustWatch.

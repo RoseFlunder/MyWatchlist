@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MyWatchlist.Core/MyWatchlist.Core.csproj" />
+    <Project Path="src/MyWatchlist.UI/MyWatchlist.UI.csproj" />
     <Project Path="src/MyWatchlist/MyWatchlist.csproj" />
   </Folder>
 </Solution>

@@ -2,6 +2,7 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using MyWatchlist.Data;
 
@@ -10,9 +11,11 @@ using MyWatchlist.Data;
 namespace MyWatchlist.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    partial class AppDbContextModelSnapshot : ModelSnapshot
+    [Migration("20261130175453_PersonalSync")]
+    partial class PersonalSync
     {
-        protected override void BuildModel(ModelBuilder modelBuilder)
+        /// <inheritdoc />
+        protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
@@ -151,6 +154,12 @@ namespace MyWatchlist.Data.Migrations
                     b.Property<string>("Overview")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("PersonalSeq")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("PersonalUpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Popularity")
                         .HasColumnType("REAL");
 
@@ -177,11 +186,15 @@ namespace MyWatchlist.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("PersonalSeq");
+
                     b.HasIndex("Popularity");
 
                     b.HasIndex("ReleaseDate");
 
                     b.HasIndex("SeenAtUtc");
+
+                    b.HasIndex("UpdatedAtUtc");
 
                     b.HasIndex("TmdbId", "MediaType")
                         .IsUnique();

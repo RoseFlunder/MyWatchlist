@@ -42,6 +42,15 @@ public class Title
     /// <summary>Your own rating, 1..10. Null = not rated.</summary>
     public int? MyRating { get; set; }
 
+    /// <summary>When watchlist/seen/rating last changed (on whichever device). Newest wins when syncing.</summary>
+    public DateTime? PersonalUpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// Change marker for syncing personal data: set (UTC ticks) whenever the personal data changes in this database.
+    /// Clients ask the server for "everything with PersonalSeq greater than my cursor".
+    /// </summary>
+    public long PersonalSeq { get; set; }
+
     public List<Availability> Availabilities { get; set; } = [];
 }
 

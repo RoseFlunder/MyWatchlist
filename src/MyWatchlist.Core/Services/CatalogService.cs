@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MyWatchlist.Data;
+using MyWatchlist.Sync;
 
 namespace MyWatchlist.Services;
 
@@ -222,24 +223,38 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         return await q.Select(g => g.Name).Distinct().OrderBy(n => n).ToListAsync(ct);
     }
 
+    // Every personal change stamps PersonalUpdatedAtUtc (for "newest wins") and PersonalSeq (for "what changed since").
+
     public async Task SetWatchlistAsync(int titleId, bool on, CancellationToken ct = default)
     {
+        var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.Titles.Where(t => t.Id == titleId)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.OnWatchlist, on), ct);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.OnWatchlist, on)
+                .SetProperty(t => t.PersonalUpdatedAtUtc, now)
+                .SetProperty(t => t.PersonalSeq, seq), ct);
     }
 
     /// <summary>Marks a title seen (now) or unseen. Unseen also clears your rating.</summary>
     public async Task<DateTime?> SetSeenAsync(int titleId, bool seen, CancellationToken ct = default)
     {
-        DateTime? value = seen ? DateTime.UtcNow : null;
+        var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
+        DateTime? value = seen ? now : null;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (seen)
             await db.Titles.Where(t => t.Id == titleId && t.SeenAtUtc == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.SeenAtUtc, value), ct);
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.SeenAtUtc, value)
+                    .SetProperty(t => t.PersonalUpdatedAtUtc, now)
+                    .SetProperty(t => t.PersonalSeq, seq), ct);
         else
             await db.Titles.Where(t => t.Id == titleId)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.SeenAtUtc, (DateTime?)null).SetProperty(t => t.MyRating, (int?)null), ct);
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.SeenAtUtc, (DateTime?)null)
+                    .SetProperty(t => t.MyRating, (int?)null)
+                    .SetProperty(t => t.PersonalUpdatedAtUtc, now)
+                    .SetProperty(t => t.PersonalSeq, seq), ct);
         return value;
     }
 
@@ -247,12 +262,14 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
     public async Task SetRatingAsync(int titleId, int? rating, CancellationToken ct = default)
     {
         if (rating is < 1 or > 10) throw new ArgumentOutOfRangeException(nameof(rating));
+        var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var now = DateTime.UtcNow;
         await db.Titles.Where(t => t.Id == titleId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.MyRating, rating)
-                .SetProperty(t => t.SeenAtUtc, t => rating != null && t.SeenAtUtc == null ? now : t.SeenAtUtc), ct);
+                .SetProperty(t => t.SeenAtUtc, t => rating != null && t.SeenAtUtc == null ? now : t.SeenAtUtc)
+                .SetProperty(t => t.PersonalUpdatedAtUtc, now)
+                .SetProperty(t => t.PersonalSeq, seq), ct);
     }
 
     public async Task<List<SyncRun>> GetRecentSyncRunsAsync(int take = 20, CancellationToken ct = default)

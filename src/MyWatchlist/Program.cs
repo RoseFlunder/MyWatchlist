@@ -14,6 +14,8 @@ builder.Host.UseSystemd();
 
 builder.Services.Configure<TmdbOptions>(builder.Configuration.GetSection(TmdbOptions.Section));
 builder.Services.Configure<CatalogOptions>(builder.Configuration.GetSection(CatalogOptions.Section));
+builder.Services.Configure<SyncApiOptions>(builder.Configuration.GetSection(SyncApiOptions.Section));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 // SQLite: relative paths are resolved against the content root, the folder is created if missing.
 var csb = new SqliteConnectionStringBuilder(builder.Configuration.GetConnectionString("Default") ?? "Data Source=App_Data/mywatchlist.db");
@@ -47,6 +49,7 @@ builder.Services.AddSingleton<TmdbClient>();
 builder.Services.AddSingleton<SyncStatus>();
 builder.Services.AddSingleton<CatalogSyncService>();
 builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddSingleton<HomeSyncService>();
 builder.Services.AddScoped<UiState>();
 builder.Services.AddHostedService<SyncWorker>();
 
@@ -69,7 +72,9 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+// Friendly "not found" page for the website; the sync API keeps plain status codes.
+app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api"),
+    web => web.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 
 // Optional http:// -> https:// redirect (Https:RedirectHttp, off by default).
 if (https.Enabled && https.RedirectHttp)
@@ -79,6 +84,9 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .AddAdditionalAssemblies(typeof(Routes).Assembly); // pages from MyWatchlist.UI
+
+app.MapSyncApi();
 
 app.Run();

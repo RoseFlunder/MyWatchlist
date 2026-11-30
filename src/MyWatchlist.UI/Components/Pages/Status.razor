@@ -5,7 +5,6 @@
 @inject SyncStatus Sync
 @inject TmdbClient Tmdb
 @inject IOptionsMonitor<CatalogOptions> CatalogOpts
-@inject IHostApplicationLifetime Lifetime
 @implements IDisposable
 
 <PageTitle>Status · MyWatchlist</PageTitle>
@@ -87,7 +86,7 @@
 
     private void SyncNow()
     {
-        _ = Task.Run(() => SyncService.RunAsync(Lifetime.ApplicationStopping));
+        _ = Task.Run(() => SyncService.RunAsync(CancellationToken.None));
     }
 
     private void OnSyncChanged() => InvokeAsync(async () => { if (!Sync.IsRunning) await LoadAsync(); StateHasChanged(); });

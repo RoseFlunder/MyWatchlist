@@ -17,6 +17,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(t => t.ReleaseDate);
             e.HasIndex(t => t.Popularity);
             e.HasIndex(t => t.SeenAtUtc);
+            e.HasIndex(t => t.PersonalSeq);
+            e.HasIndex(t => t.UpdatedAtUtc);
             e.Property(t => t.Name).HasMaxLength(500);
             e.Property(t => t.GenreIds).HasMaxLength(200);
         });

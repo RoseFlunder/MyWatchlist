@@ -1,0 +1,83 @@
+using MyWatchlist.Data;
+
+namespace MyWatchlist.Sync;
+
+// Data exchanged between the Android app and the home server (/api/sync/*).
+// Titles are identified by (TmdbId, MediaType) – database ids differ between devices.
+
+/// <summary>GET /api/sync/info – what the app needs to know about the server.</summary>
+public sealed record SyncInfo(
+    string Server,
+    DateTime ServerTimeUtc,
+    string Region,
+    string Language,
+    string? TmdbApiKey,
+    List<ProviderOptions> Providers);
+
+/// <summary>Catalog data of a title (from TMDB).</summary>
+public sealed record TitleSnapshot(
+    int TmdbId,
+    MediaType MediaType,
+    string Name,
+    string? OriginalName,
+    string? OriginalLanguage,
+    string? Overview,
+    string? PosterPath,
+    string? BackdropPath,
+    DateOnly? ReleaseDate,
+    double VoteAverage,
+    int VoteCount,
+    double Popularity,
+    string GenreIds)
+{
+    public static TitleSnapshot From(Title t) => new(t.TmdbId, t.MediaType, t.Name, t.OriginalName, t.OriginalLanguage,
+        t.Overview, t.PosterPath, t.BackdropPath, t.ReleaseDate, t.VoteAverage, t.VoteCount, t.Popularity, t.GenreIds);
+
+    public void ApplyTo(Title t)
+    {
+        t.Name = Name;
+        t.OriginalName = OriginalName;
+        t.OriginalLanguage = OriginalLanguage;
+        t.Overview = Overview;
+        t.PosterPath = PosterPath;
+        t.BackdropPath = BackdropPath;
+        t.ReleaseDate = ReleaseDate;
+        t.VoteAverage = VoteAverage;
+        t.VoteCount = VoteCount;
+        t.Popularity = Popularity;
+        t.GenreIds = GenreIds;
+    }
+}
+
+/// <summary>Personal state of one title. <see cref="Title"/> lets the receiver create titles it doesn't know yet.</summary>
+public sealed record PersonalChange(
+    int TmdbId,
+    MediaType MediaType,
+    bool OnWatchlist,
+    DateTime? SeenAtUtc,
+    int? MyRating,
+    DateTime UpdatedAtUtc,
+    TitleSnapshot? Title);
+
+/// <summary>POST /api/sync/personal – the app's changes plus the cursor from its last sync (0 = first sync).</summary>
+public sealed record PersonalSyncRequest(long Since, List<PersonalChange> Changes);
+
+/// <summary>Server changes since the request's cursor, and the cursor to send next time.</summary>
+public sealed record PersonalSyncResponse(long Cursor, int Applied, int Ignored, List<PersonalChange> Changes);
+
+public sealed record AvailabilityDto(string ProviderKey, DateTime FirstSeenAtUtc, DateTime LastSeenAtUtc, bool IsBaseline);
+
+public sealed record CatalogTitle(TitleSnapshot Title, DateTime? LastAiringSeenAtUtc, List<AvailabilityDto> Availabilities);
+
+public sealed record GenreDto(int Id, MediaType MediaType, string Name);
+
+/// <summary>
+/// GET /api/sync/catalog – titles changed since a cursor, in pages. Pass <see cref="NextSince"/> and
+/// <see cref="NextAfterId"/> back while <see cref="HasMore"/> is true.
+/// </summary>
+public sealed record CatalogSyncResponse(
+    List<CatalogTitle> Titles,
+    List<GenreDto> Genres,
+    DateTime NextSince,
+    int NextAfterId,
+    bool HasMore);

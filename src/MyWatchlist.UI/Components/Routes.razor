@@ -1,0 +1,13 @@
+﻿@using System.Reflection
+
+<Router AppAssembly="typeof(Routes).Assembly" AdditionalAssemblies="AdditionalAssemblies" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>
+
+@code {
+    /// <summary>Extra assemblies with routable pages from the host (website or app).</summary>
+    [Parameter] public IEnumerable<Assembly> AdditionalAssemblies { get; set; } = [];
+}
