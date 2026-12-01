@@ -85,22 +85,57 @@ This catches real additions well, but it isn't perfect. An older title that sudd
 
 ## Deploy to a Raspberry Pi
 
-Needs a Pi 3/4/5, preferably with 64-bit Raspberry Pi OS. The build is self-contained, so you don't need .NET on the Pi.
+Tested setup: Raspberry Pi 4, 64-bit Raspberry Pi OS, hostname `raspi`.
 
-```powershell
-./deploy/publish-pi.ps1 -Target pi@raspberrypi.local   # or without -Target and copy publish/linux-arm64 yourself
-```
+### Option A (recommended): build from git on the Pi
 
-Then on the Pi:
+**One-time setup.** This installs the .NET 10 SDK system-wide, creates the service user, folders and systemd service, then builds and starts the server.
 
 ```bash
-sudo bash ~/mywatchlist-upload/install.sh
-sudo nano /etc/mywatchlist.env          # Tmdb__ApiKey=eyJ...
+git clone <your-repo-url> ~/MyWatchlist
+cd ~/MyWatchlist
+sudo bash deploy/pi-setup.sh
+sudo nano /etc/mywatchlist.env          # Tmdb__ApiKey=eyJ...   (optional: SyncApi__Token=...)
 sudo systemctl restart mywatchlist
-journalctl -u mywatchlist -f            # logs
 ```
 
-The app listens on **`http://<pi-ip>:5000`** (unencrypted) and **`https://<pi-ip>:5001`** (self-signed). The database and the certificate live in `/var/lib/mywatchlist/`. To update, run the same two commands again; your data is kept. For 32-bit Raspberry Pi OS, use `-Runtime linux-arm`.
+**Every update** (run as your normal user):
+
+```bash
+cd ~/MyWatchlist && bash deploy/pi-update.sh
+```
+
+`pi-update.sh` does three things:
+1. `git pull`
+2. Builds only the server, self-contained for `linux-arm64` (about 1–2 minutes on a Pi 4). If the build fails, the running version stays untouched.
+3. Swaps the new version into `/opt/mywatchlist` and restarts the service. The service is only down for a few seconds.
+
+The Android app can't be built on the Pi (the Android tools don't run on ARM Linux), so build it on the PC.
+
+For a private GitHub repo, give the Pi read access with a **deploy key**:
+1. On the Pi, run `ssh-keygen -t ed25519`.
+2. Add `~/.ssh/id_ed25519.pub` to the repo under *Settings → Deploy keys* (read-only).
+3. Clone with the `git@github.com:...` URL.
+
+### Option B: build on the PC and copy
+
+This works without git on the Pi; the Pi only needs `libicu`.
+
+```powershell
+./deploy/publish-pi.ps1 -Target <user>@raspi.local
+```
+
+Then run `sudo bash ~/mywatchlist-upload/install.sh` on the Pi. For 32-bit Raspberry Pi OS, use `-Runtime linux-arm`.
+
+### Either way
+
+The server listens on **`http://raspi.local:5000`** (unencrypted) and **`https://raspi.local:5001`** (self-signed). The Android app uses `http://raspi.local:5000` by default. The database, certificate and APK downloads live in `/var/lib/mywatchlist/`, and updates keep them.
+
+To see the logs:
+
+```bash
+journalctl -u mywatchlist -f
+```
 
 > Note: there's no login. Keep the app on your home network, or put it behind a reverse proxy with auth / Tailscale if you want access from outside.
 
@@ -112,12 +147,12 @@ The app listens on **`http://<pi-ip>:5000`** (unencrypted) and **`https://<pi-ip
 
 ```powershell
 ./deploy/publish-android.ps1                              # build APK, offer it on the local server
-./deploy/publish-android.ps1 -Target pi@raspberrypi.local # ...and on the Pi
+./deploy/publish-android.ps1 -Target pi@raspi.local # ...and on the Pi
 ```
 
 Then on the phone, open the website → **Status → "📱 Install the Android app (APK)"**. Android asks once to allow installing apps from your browser. The APK is signed with the .NET debug key, which is fine for installing it yourself (sideloading), but not for the Play Store.
 
-**First start (at home):** Status → App settings → **Home server** → enter `http://<server-ip>:5110` (Pi: port 5000) → *Test connection* → *Save*. The app then takes over the TMDB key, the catalog and all watchlist/seen/ratings from the server; nothing else needs to be typed. Without a home server, paste the TMDB "API Read Access Token" under *TMDB* instead.
+**First start (at home):** the app is preset to the Raspberry Pi at **`http://raspi.local:5000`** and syncs on its own as soon as it reaches it. To use another server (e.g. the Windows test server, `http://<pc-ip>:5110`), go to Status → App settings → **Home server** → *Test connection* → *Save*. If `raspi.local` doesn't resolve on a phone, enter the Pi's IP address instead. The app then takes over the TMDB key, the catalog and all watchlist/seen/ratings from the server; nothing else needs to be typed. Without a home server, paste the TMDB "API Read Access Token" under *TMDB* instead.
 
 **How syncing works:**
 

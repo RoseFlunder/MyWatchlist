@@ -9,3 +9,8 @@ App_Data/
 .vscode/
 *.user
 .claude/settings.local.json
+# Signing keys and app bundles never belong in the repo
+*.keystore
+*.jks
+*.aab
+*.apk

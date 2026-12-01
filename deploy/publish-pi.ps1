@@ -2,7 +2,7 @@
 #   ./deploy/publish-pi.ps1                      -> 64-bit Raspberry Pi OS (recommended, Pi 3/4/5)
 #   ./deploy/publish-pi.ps1 -Runtime linux-arm   -> 32-bit Raspberry Pi OS
 # Optionally copy it straight to the Pi:
-#   ./deploy/publish-pi.ps1 -Target pi@raspberrypi.local
+#   ./deploy/publish-pi.ps1 -Target pi@raspi.local
 param(
     [string]$Runtime = "linux-arm64",
     [string]$Target = ""

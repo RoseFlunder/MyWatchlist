@@ -13,8 +13,8 @@
 <section class="panel form">
     <label>
         <span>Address of your MyWatchlist server</span>
-        <input @bind="serverUrl" placeholder="http://192.168.0.94:5110" inputmode="url" autocomplete="off" spellcheck="false" />
-        <small class="muted">At home, the app syncs watchlist, seen and ratings with it and takes over its catalog and TMDB key. Use the http address (port 5110 / 5000 on the Pi).</small>
+        <input @bind="serverUrl" placeholder="http://raspi.local:5000" inputmode="url" autocomplete="off" spellcheck="false" />
+        <small class="muted">At home, the app syncs watchlist, seen and ratings with it and takes over its catalog and TMDB key. Default is the Raspberry Pi (http://raspi.local:5000). If the name doesn't resolve on your phone, use the Pi's IP address instead. Leave empty to turn home sync off.</small>
     </label>
     <label>
         <span>Sync token (only if set on the server)</span>

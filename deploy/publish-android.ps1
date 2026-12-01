@@ -1,6 +1,6 @@
 # Builds the Android app (.apk) and makes it downloadable from the server's Status page.
 #   ./deploy/publish-android.ps1                              -> build + copy to the local (Windows) server
-#   ./deploy/publish-android.ps1 -Target pi@raspberrypi.local -> also copy to the Raspberry Pi server
+#   ./deploy/publish-android.ps1 -Target pi@raspi.local -> also copy to the Raspberry Pi server
 # The APK is signed with the .NET Android debug key – fine for installing it yourself (sideloading).
 param(
     [string]$Target = ""
@@ -13,7 +13,8 @@ dotnet publish (Join-Path $root "src/MyWatchlist.App/MyWatchlist.App.csproj") -f
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 
 $apk = Join-Path $out "MyWatchlist.apk"
-Copy-Item (Join-Path $out "com.mywatchlist.app-Signed.apk") $apk -Force
+$signed = Get-ChildItem $out -Filter "*-Signed.apk" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Copy-Item $signed.FullName $apk -Force
 Write-Host "APK: $apk"
 
 # Local server (start.ps1): downloads folder next to the database.

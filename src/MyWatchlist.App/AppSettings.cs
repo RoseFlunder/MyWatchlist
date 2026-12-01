@@ -29,10 +29,13 @@ public sealed class AppSettings
 
     // --- home server ---
 
-    /// <summary>Home server address, e.g. "http://192.168.0.94:5110/". Empty = no home sync.</summary>
+    /// <summary>The Raspberry Pi at home (hostname "raspi", http port 5000).</summary>
+    public const string DefaultServerUrl = "http://raspi.local:5000/";
+
+    /// <summary>Home server address. Defaults to the Pi; an explicitly cleared field (empty) = no home sync.</summary>
     public string ServerUrl
     {
-        get => Preferences.Default.Get("home.serverUrl", "");
+        get => Preferences.Default.Get("home.serverUrl", DefaultServerUrl);
         set => Preferences.Default.Set("home.serverUrl", NormalizeServerUrl(value));
     }
 

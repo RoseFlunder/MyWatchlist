@@ -14,7 +14,8 @@
         <Nullable>enable</Nullable>
 
         <ApplicationTitle>Watchlist</ApplicationTitle>
-        <ApplicationId>com.mywatchlist.app</ApplicationId>
+        <!-- Permanent once uploaded to Google Play – do not change. -->
+        <ApplicationId>app.stephandev.mywatchlist</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
         <ApplicationVersion>1</ApplicationVersion>
 
