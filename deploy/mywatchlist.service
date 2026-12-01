@@ -17,7 +17,8 @@ Environment=ASPNETCORE_ENVIRONMENT=Production
 Environment=ASPNETCORE_URLS=http://0.0.0.0:5000;https://0.0.0.0:5001
 # Workstation GC keeps memory use low on the Pi
 Environment=DOTNET_gcServer=0
-Environment=ConnectionStrings__Default=Data Source=/var/lib/mywatchlist/mywatchlist.db
+# Quoted: systemd splits unquoted values at spaces ("Data Source" would become just "Data").
+Environment="ConnectionStrings__Default=Data Source=/var/lib/mywatchlist/mywatchlist.db"
 # Secrets (Tmdb__ApiKey=...) live in this file, readable by root only:
 EnvironmentFile=-/etc/mywatchlist.env
 

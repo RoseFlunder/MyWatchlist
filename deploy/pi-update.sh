@@ -40,7 +40,8 @@ fi
 sudo systemctl stop mywatchlist || true
 sudo rsync -a --delete "$OUT/" /opt/mywatchlist/
 sudo chmod +x /opt/mywatchlist/MyWatchlist
-sudo systemctl start mywatchlist
+# Don't let `set -e` end the script here: on failure we want to show the log below.
+sudo systemctl start mywatchlist || true
 
 sleep 3
 if systemctl is-active --quiet mywatchlist; then
@@ -48,6 +49,6 @@ if systemctl is-active --quiet mywatchlist; then
   echo ">> Running. Open http://$(hostname).local:5000  (or http://$IP:5000)"
 else
   echo ">> Service failed to start – last log lines:" >&2
-  sudo journalctl -u mywatchlist -n 30 --no-pager >&2
+  sudo journalctl -u mywatchlist -n 60 --no-pager >&2
   exit 1
 fi
