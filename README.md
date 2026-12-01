@@ -190,4 +190,6 @@ The server offers a small JSON API under `/api/sync`. Titles are matched by TMDB
 Set `SyncApi:Token` (env `SyncApi__Token`) to require an `X-Sync-Token` header. Without it, anyone on your network can use the API, just like the website.
 
 ---
+[Privacy policy](PRIVACY.md) of the Android app.
+
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data provided by JustWatch.
