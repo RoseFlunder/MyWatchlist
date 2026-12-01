@@ -40,7 +40,6 @@ Links such as "TMDB page" or "Where to watch" open in your browser, outside the 
 | --- | --- |
 | Internet | Load the catalog from TMDB and sync with your home server |
 | Network state | Notice when you join Wi-Fi, to sync with your home server |
-| Biometric / fingerprint | Declared automatically by the app framework (.NET MAUI); the app never uses it |
 
 The app does not access your location, camera, microphone, contacts, files or photos.
 
