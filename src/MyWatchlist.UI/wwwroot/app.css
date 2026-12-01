@@ -84,7 +84,8 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 .bottomnav a {
     flex: 1;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    color: var(--muted); font-size: .72rem;
+    color: var(--muted); font-size: .68rem;
+    min-width: 0;
 }
 .bottomnav a .ico { font-size: 1.3rem; line-height: 1; filter: grayscale(1) opacity(.7); }
 .bottomnav a.active { color: var(--fg); }
@@ -207,6 +208,21 @@ select.chip.sort option { background: var(--bg2); color: var(--fg); }
 .card .sub { display: flex; justify-content: space-between; font-size: .74rem; color: var(--muted); }
 .score.ranked { color: var(--accent); font-weight: 700; }
 .card .sub .added { color: var(--accent); font-weight: 600; }
+.card .where {
+    font-size: .7rem; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---------- Search ---------- */
+.search-box input {
+    width: 100%; min-height: 46px; padding: 10px 14px; margin: 2px 0 6px;
+    background: var(--bg2); color: var(--fg);
+    border: 1px solid var(--bg3); border-radius: 12px;
+    font-size: 16px; /* no iOS zoom */
+}
+.search-box input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.sheet-streaming { display: flex; flex-direction: column; gap: 4px; font-size: .88rem; margin: 2px 0 8px; }
+.sheet-streaming .muted { margin-right: 4px; }
 
 /* ---------- Seen list ---------- */
 .seen-list { display: flex; flex-direction: column; gap: 8px; max-width: 720px; }

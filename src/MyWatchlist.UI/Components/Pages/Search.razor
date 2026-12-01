@@ -1,0 +1,159 @@
+@page "/search"
+@inject TitleSearchService SearchService
+@inject UiState Ui
+@inject IOptionsMonitor<CatalogOptions> CatalogOpts
+@inject CatalogService Catalog
+@implements IDisposable
+
+<PageTitle>Search · MyWatchlist</PageTitle>
+
+<h1 class="page-title">Search</h1>
+
+<div class="search-box">
+    <input type="search" placeholder="Movie or series title…" value="@Ui.SearchQuery" @oninput="OnInput"
+           autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search title" />
+</div>
+
+<div class="chips">
+    <button class="chip @(Ui.SearchMediaType is null ? "active" : "")" @onclick="() => SetType(null)">All</button>
+    <button class="chip @(Ui.SearchMediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
+    <button class="chip @(Ui.SearchMediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
+    <button class="chip @(Ui.SearchMyServicesOnly ? "active" : "")" @onclick="ToggleMyServices">
+        @foreach (var p in Providers) { <span class="dot" style="background:@p.Color"></span> }
+        My services only
+    </button>
+</div>
+
+@if (notice is not null)
+{
+    <p class="hint">@notice</p>
+}
+
+@if (searching)
+{
+    <div class="loading"><span class="spinner"></span></div>
+}
+else if (Ui.SearchQuery.Trim().Length < 2)
+{
+    <p class="hint">Searches all movies and series on TMDB – also ones not on @string.Join(" / ", Providers.Select(p => p.Name)). Your services show as badges.</p>
+}
+else if (Visible.Count == 0)
+{
+    <div class="empty">
+        @if (Ui.SearchMyServicesOnly && results.Count > 0)
+        {
+            <p>@(pendingChecks > 0 ? "Checking availability…" : $"None of the {results.Count} results is on your services right now.")</p>
+        }
+        else
+        {
+            <p>No titles found for “@Ui.SearchQuery.Trim()”.</p>
+        }
+    </div>
+}
+else
+{
+    <div class="grid">
+        @foreach (var t in Visible)
+        {
+            <TitleCard @key="(t.TmdbId, t.MediaType)" Item="t" Providers="Providers" ShowWhere="online" OnSelect="() => Open(t)" />
+        }
+    </div>
+}
+
+@if (selected is not null)
+{
+    <TitleSheet Item="selected" Providers="Providers" Genres="genreLookup" OnClose="() => selected = null" OnChanged="() => { }" />
+}
+
+@code {
+    private List<TitleView> results = [];
+    private TitleView? selected;
+    private bool searching, online = true;
+    private string? notice;
+    private int pendingChecks;
+    private CancellationTokenSource? cts;
+    private Dictionary<(int, MediaType), string> genreLookup = [];
+
+    private List<ProviderOptions> Providers => CatalogOpts.CurrentValue.Providers;
+
+    private List<TitleView> Visible => results
+        .Where(t => Ui.SearchMediaType is null || t.MediaType == Ui.SearchMediaType)
+        .Where(t => !Ui.SearchMyServicesOnly || t.Providers.Count > 0)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        genreLookup = await Catalog.GetGenresAsync();
+        if (Ui.SearchQuery.Trim().Length >= 2) await RunSearchAsync(Ui.SearchQuery, NewToken());
+    }
+
+    private CancellationToken NewToken()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = new CancellationTokenSource();
+        return cts.Token;
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Ui.SearchQuery = e.Value?.ToString() ?? "";
+        var ct = NewToken();
+        try
+        {
+            await Task.Delay(400, ct); // wait until typing pauses
+            await RunSearchAsync(Ui.SearchQuery, ct);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RunSearchAsync(string query, CancellationToken ct)
+    {
+        if (query.Trim().Length < 2) { results = []; notice = null; return; }
+        searching = true;
+        StateHasChanged();
+        try
+        {
+            var res = await SearchService.SearchAsync(query, ct);
+            if (ct.IsCancellationRequested) return;
+            results = res.Titles;
+            online = res.Online;
+            notice = res.Error;
+            if (!online) foreach (var t in results) t.StreamingChecked = true;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) searching = false;
+        }
+        StateHasChanged();
+
+        if (!online || results.Count == 0) return;
+        // Where does each result stream? Fill the cards in as the answers come back.
+        pendingChecks = results.Count;
+        _ = SearchService.LoadStreamingAsync(results, (view, info) => InvokeAsync(() =>
+        {
+            if (ct.IsCancellationRequested) return;
+            TitleSearchService.Apply(view, info);
+            pendingChecks--;
+            StateHasChanged();
+        }), ct).ContinueWith(_ => { }, TaskScheduler.Default); // cancellation / errors: cards just stay as they are
+    }
+
+    private void SetType(MediaType? type) => Ui.SearchMediaType = type;
+    private void ToggleMyServices() => Ui.SearchMyServicesOnly = !Ui.SearchMyServicesOnly;
+
+    private async Task Open(TitleView t)
+    {
+        // Save it (catalog data only), so watchlist / seen / rating work and sync like for any other title.
+        var isNew = t.Id == 0;
+        await SearchService.EnsureSavedAsync(t);
+        if (isNew) await SearchService.RememberServicesAsync(t);
+        selected = t;
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}

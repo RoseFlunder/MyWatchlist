@@ -49,6 +49,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<CatalogSyncService>();
         builder.Services.AddSingleton<CatalogService>();
         builder.Services.AddSingleton<CatalogSyncScheduler>();
+        builder.Services.AddSingleton<TitleSearchService>();
 
         // Sync with the home server (address set in the app settings, per request).
         builder.Services.AddHttpClient(HomeSyncClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));

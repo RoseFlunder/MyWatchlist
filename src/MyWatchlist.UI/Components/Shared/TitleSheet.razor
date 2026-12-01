@@ -1,6 +1,7 @@
 @using MyWatchlist.Tmdb
 @inject CatalogService Catalog
 @inject TmdbClient Tmdb
+@inject TitleSearchService SearchService
 
 <div class="sheet-backdrop" @onclick="OnClose"></div>
 <div class="sheet" role="dialog" aria-modal="true">
@@ -27,6 +28,28 @@
                 if (opt is not null)
                 {
                     <span class="prov-pill" style="background:@opt.Color">@opt.Name@(p.IsNew ? " · new" : "")</span>
+                }
+            }
+        </div>
+
+        <div class="sheet-streaming">
+            @if (!Item.StreamingChecked)
+            {
+                <span class="muted"><span class="spinner"></span> Checking where it streams…</span>
+            }
+            else if (Item.Streaming is { } s)
+            {
+                @if (s.AlsoStreaming.Count > 0)
+                {
+                    <div><span class="muted">@(s.OnYourServices.Count > 0 ? "Also streaming on" : "Streaming on")</span> @string.Join(", ", s.AlsoStreaming)</div>
+                }
+                @if (s.RentOrBuy.Count > 0)
+                {
+                    <div><span class="muted">Rent or buy</span> @string.Join(", ", s.RentOrBuy.Take(6))@(s.RentOrBuy.Count > 6 ? " …" : "")</div>
+                }
+                @if (s.OnYourServices.Count == 0 && s.AlsoStreaming.Count == 0 && s.RentOrBuy.Count == 0)
+                {
+                    <div class="muted">Not available to stream in @Tmdb.Options.Region right now.</div>
                 }
             }
         </div>
@@ -74,6 +97,19 @@
     [Parameter] public Dictionary<(int, MediaType), string> Genres { get; set; } = [];
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
+
+    private TitleView? loadedFor;
+
+    // Where it streams: loaded when the sheet opens (search results usually have it already).
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(loadedFor, Item)) return;
+        loadedFor = Item;
+        if (Item.StreamingChecked) return;
+        var item = Item;
+        var info = await SearchService.GetStreamingAsync(item);
+        TitleSearchService.Apply(item, info);
+    }
 
     private string TmdbUrl => $"https://www.themoviedb.org/{(Item.MediaType == MediaType.Movie ? "movie" : "tv")}/{Item.TmdbId}";
 

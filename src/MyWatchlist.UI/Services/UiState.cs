@@ -12,4 +12,9 @@ public sealed class UiState
     public bool HideObscure { get; set; } = true;
     public bool HideSeen { get; set; } = true;
     public CatalogSort Sort { get; set; } = CatalogSort.Default;
+
+    // Title search (kept while switching tabs)
+    public string SearchQuery { get; set; } = "";
+    public bool SearchMyServicesOnly { get; set; }
+    public MediaType? SearchMediaType { get; set; }
 }

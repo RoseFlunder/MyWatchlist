@@ -31,6 +31,20 @@ public sealed class TmdbClient(IHttpClientFactory httpFactory, IOptionsMonitor<T
         return GetAsync<DiscoverResponse>(type == MediaType.Movie ? "discover/movie" : "discover/tv", q, ct);
     }
 
+    /// <summary>Searches movies and series (and people, which callers skip) by title.</summary>
+    public Task<SearchResponse> SearchMultiAsync(string query, int page, CancellationToken ct) =>
+        GetAsync<SearchResponse>("search/multi", new Dictionary<string, string>
+        {
+            ["query"] = query,
+            ["page"] = page.ToString(),
+            ["language"] = Options.Language,
+            ["include_adult"] = "false",
+        }, ct);
+
+    /// <summary>Where a title can be streamed, rented or bought, per country (data by JustWatch).</summary>
+    public Task<WatchProvidersResponse> GetWatchProvidersAsync(MediaType type, int tmdbId, CancellationToken ct) =>
+        GetAsync<WatchProvidersResponse>($"{(type == MediaType.Movie ? "movie" : "tv")}/{tmdbId}/watch/providers", [], ct);
+
     public async Task<IReadOnlyList<TmdbGenre>> GetGenresAsync(MediaType type, CancellationToken ct)
     {
         var res = await GetAsync<GenreListResponse>(type == MediaType.Movie ? "genre/movie/list" : "genre/tv/list",
@@ -98,6 +112,8 @@ public sealed class DiscoverItem
     public int VoteCount { get; set; }
     public double Popularity { get; set; }
     public List<int> GenreIds { get; set; } = [];
+    /// <summary>Only in search results: "movie", "tv" or "person".</summary>
+    public string? MediaType { get; set; }
 
     [JsonIgnore] public string DisplayName => Title ?? Name ?? "(untitled)";
     [JsonIgnore] public string? DisplayOriginalName => OriginalTitle ?? OriginalName;
@@ -105,6 +121,39 @@ public sealed class DiscoverItem
     [JsonIgnore]
     public DateOnly? ParsedDate =>
         DateOnly.TryParseExact(ReleaseDate ?? FirstAirDate, "yyyy-MM-dd", out var d) ? d : null;
+}
+
+public sealed class SearchResponse
+{
+    public int Page { get; set; }
+    public int TotalPages { get; set; }
+    public int TotalResults { get; set; }
+    public List<DiscoverItem> Results { get; set; } = [];
+}
+
+public sealed class WatchProvidersResponse
+{
+    /// <summary>Keyed by country code, e.g. "DE".</summary>
+    public Dictionary<string, WatchProviderRegion> Results { get; set; } = [];
+}
+
+public sealed class WatchProviderRegion
+{
+    /// <summary>TMDB's "where to watch" page for this title and country.</summary>
+    public string? Link { get; set; }
+    public List<WatchProvider> Flatrate { get; set; } = [];
+    public List<WatchProvider> Free { get; set; } = [];
+    public List<WatchProvider> Ads { get; set; } = [];
+    public List<WatchProvider> Rent { get; set; } = [];
+    public List<WatchProvider> Buy { get; set; } = [];
+}
+
+public sealed class WatchProvider
+{
+    public int ProviderId { get; set; }
+    public string ProviderName { get; set; } = "";
+    public string? LogoPath { get; set; }
+    public int DisplayPriority { get; set; }
 }
 
 public sealed class GenreListResponse

@@ -55,6 +55,7 @@ builder.Services.AddSingleton<SyncStatus>();
 builder.Services.AddSingleton<CatalogSyncService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<HomeSyncService>();
+builder.Services.AddSingleton<TitleSearchService>();
 builder.Services.AddSingleton(new HostInfo
 {
     IsApp = false,

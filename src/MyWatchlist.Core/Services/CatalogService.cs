@@ -18,6 +18,8 @@ public enum CatalogView
     Popular,
     Watchlist,
     Seen,
+    /// <summary>All saved titles, whatever service they are on (offline fallback of the title search).</summary>
+    Search,
 }
 
 public sealed record CatalogQuery(
@@ -49,7 +51,8 @@ public sealed record ProviderBadge(string Key, bool IsNew);
 
 public sealed class TitleView
 {
-    public int Id { get; init; }
+    /// <summary>Local database id; 0 for a search result that hasn't been saved yet.</summary>
+    public int Id { get; set; }
     public int TmdbId { get; init; }
     public MediaType MediaType { get; init; }
     public string Name { get; init; } = "";
@@ -68,6 +71,10 @@ public sealed class TitleView
     /// <summary>When this title was detected as newly added to a (filtered) service, if within the "new" window.</summary>
     public DateTime? NewSinceUtc { get; init; }
     public List<ProviderBadge> Providers { get; init; } = [];
+
+    /// <summary>Where it streams (loaded on demand from TMDB; null = not loaded or unavailable).</summary>
+    public StreamingInfo? Streaming { get; set; }
+    public bool StreamingChecked { get; set; }
 
     /// <summary>The date that makes this title "new": when it was added, else its release date.</summary>
     public DateOnly? NewnessDate => NewSinceUtc is { } d ? DateOnly.FromDateTime(d) : ReleaseDate;
@@ -94,8 +101,9 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var titles = db.Titles.AsNoTracking();
 
-        // Availability filter (watchlist / seen show everything you marked, even if it left the service).
-        if (q.View is not (CatalogView.Watchlist or CatalogView.Seen))
+        // Availability filter (watchlist / seen / search show everything, even titles not on your services).
+        var anyService = q.View is CatalogView.Watchlist or CatalogView.Seen or CatalogView.Search;
+        if (!anyService)
             titles = titles.Where(t => t.Availabilities.Any(a => a.LastSeenAtUtc >= staleCutoff && (provider == null || a.ProviderKey == provider)));
         else if (provider != null)
             titles = titles.Where(t => t.Availabilities.Any(a => a.ProviderKey == provider));
@@ -112,7 +120,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             var pattern = $"%{q.Search.Trim()}%";
             titles = titles.Where(t => EF.Functions.Like(t.Name, pattern) || (t.OriginalName != null && EF.Functions.Like(t.OriginalName, pattern)));
         }
-        if (q.HideObscure && q.View is not (CatalogView.Watchlist or CatalogView.Seen))
+        if (q.HideObscure && !anyService)
             titles = titles.Where(t => t.PosterPath != null && (t.VoteCount >= 5 || t.Popularity >= 8));
         if (q.HideSeen && q.View != CatalogView.Seen)
             titles = titles.Where(t => t.SeenAtUtc == null);

@@ -45,6 +45,10 @@
                 <span class="score @(Ranked ? "ranked" : "")">★ @Item.VoteAverage.ToString("0.0")</span>
             }
         </div>
+        @if (ShowWhere)
+        {
+            <div class="where">@WhereText</div>
+        }
     </div>
 </button>
 
@@ -54,5 +58,19 @@
     [Parameter] public bool Ranked { get; set; }
     /// <summary>Show when it became new (added date or release date) instead of the year.</summary>
     [Parameter] public bool ShowNewness { get; set; }
+    /// <summary>Search results: a line saying where else it streams (your services show as badges).</summary>
+    [Parameter] public bool ShowWhere { get; set; }
     [Parameter] public EventCallback OnSelect { get; set; }
+
+    private string WhereText
+    {
+        get
+        {
+            if (!Item.StreamingChecked) return "checking…";
+            if (Item.Streaming is not { } s) return "";
+            if (s.OnYourServices.Count > 0) return "on your services";
+            if (s.AlsoStreaming.Count > 0) return s.AlsoStreaming.Count > 1 ? $"{s.AlsoStreaming[0]} +{s.AlsoStreaming.Count - 1}" : s.AlsoStreaming[0];
+            return s.RentOrBuy.Count > 0 ? "rent / buy only" : "not streaming";
+        }
+    }
 }
