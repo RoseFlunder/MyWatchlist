@@ -46,14 +46,17 @@
         <button class="chip @(Ui.MediaType is null ? "active" : "")" @onclick="() => SetType(null)">All</button>
         <button class="chip @(Ui.MediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
         <button class="chip @(Ui.MediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
-        <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore">⋯ Filter</button>
-        <select class="chip sort @(Ui.Sort != CatalogSort.Default ? "active" : "")" value="@Ui.Sort" @onchange="OnSort" aria-label="Sort">
-            @foreach (var (s, label) in SortOptions)
-            {
-                if (s is CatalogSort.MyRating or CatalogSort.SeenDate && View is not (CatalogView.Seen or CatalogView.Watchlist) && Ui.Sort != s) continue;
-                <option value="@s">↕ @label</option>
-            }
-        </select>
+        <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore"><Icon Name="filter" Size="18" />Filter</button>
+        <label class="chip sort-chip @(Ui.Sort != CatalogSort.Default ? "active" : "")">
+            <Icon Name="sort" Size="18" />
+            <select class="sort-select" value="@Ui.Sort" @onchange="OnSort" aria-label="Sort">
+                @foreach (var (s, label) in SortOptions)
+                {
+                    if (s is CatalogSort.MyRating or CatalogSort.SeenDate && View is not (CatalogView.Seen or CatalogView.Watchlist) && Ui.Sort != s) continue;
+                    <option value="@s">@label</option>
+                }
+            </select>
+        </label>
     </div>
     @if (showMore)
     {
@@ -253,9 +256,9 @@ else
     {
         CatalogView.WhatsNew => "Nothing new for these filters right now.",
         CatalogView.New => "Nothing new detected yet. New arrivals are recognised from the 2nd sync on – check “What's new” meanwhile.",
-        CatalogView.Watchlist => "Your watchlist is empty. Tap a title and hit 🔖 to add it.",
+        CatalogView.Watchlist => "Your watchlist is empty. Open a title and tap “Watchlist” to add it.",
         CatalogView.Seen => "Nothing marked as seen yet.",
-        CatalogView.Unseen => "Nothing left – you have seen it all! 🎉",
+        CatalogView.Unseen => "Nothing left – you have seen it all!",
         _ => "No titles found for these filters.",
     };
 }

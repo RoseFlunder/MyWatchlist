@@ -14,11 +14,11 @@
 
 @if (Host.SettingsPath is { } settings)
 {
-    <a class="action settings-link" href="@settings">⚙️ App settings</a>
+    <a class="action settings-link" href="@settings"><Icon Name="status" Size="20" />App settings</a>
 }
 @if (Host.AppDownloadUrl?.Invoke() is { } apk)
 {
-    <a class="action settings-link" href="@apk" download>📱 Install the Android app (APK)</a>
+    <a class="action settings-link" href="@apk" download><Icon Name="phone" Size="20" />Install the Android app (APK)</a>
 }
 @if (Host.StatusPanel is { } panel)
 {

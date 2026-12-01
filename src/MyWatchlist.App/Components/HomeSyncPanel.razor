@@ -17,7 +17,12 @@
             <strong>@(AppConfig.LastHomeSyncUtc?.ToLocalTime().ToString("dd.MM. HH:mm") ?? "never")</strong>
         </div>
         <div class="row">
-            <span>@(State.Reachable == false ? "🏠 Not at home" : State.Reachable == true ? "🏠 At home" : "")</span>
+            <span class="home-state @(State.Reachable == true ? "ok" : "")">
+                @if (State.Reachable is { } atHome)
+                {
+                    <Icon Name="home" Size="20" />@(atHome ? "At home" : "Not at home")
+                }
+            </span>
             <button class="action small" disabled="@State.IsRunning" @onclick="SyncNow">
                 @if (State.IsRunning) { <span class="spinner"></span> } else { <text>Sync now</text> }
             </button>

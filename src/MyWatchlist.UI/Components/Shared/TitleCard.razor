@@ -21,8 +21,8 @@
                     <span class="prov" style="background:@opt.Color" title="@opt.Name">@opt.Name[..1]</span>
                 }
             }
-            @if (Item.OnWatchlist) { <span class="badge mark">🔖</span> }
-            @if (Item.IsSeen) { <span class="badge mark">✓@(Item.MyRating is { } r ? $" {r}" : "")</span> }
+            @if (Item.OnWatchlist) { <span class="badge mark" title="On watchlist"><Icon Name="watchlist" Size="12" Class="filled" /></span> }
+            @if (Item.IsSeen) { <span class="badge mark" title="Seen"><Icon Name="check" Size="12" />@(Item.MyRating is { } r ? r.ToString() : "")</span> }
         </div>
     </div>
     <div class="meta">

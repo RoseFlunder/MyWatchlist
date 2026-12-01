@@ -26,7 +26,9 @@
         </button>
         @if (testResult is not null)
         {
-            <span class="muted test-result">@testResult</span>
+            <span class="muted test-result @(testOk ? "ok" : "bad")">
+                <Icon Name="@(testOk ? "seen" : "alert")" Size="18" />@testResult
+            </span>
         }
     </div>
 </section>
@@ -65,6 +67,7 @@
     private string language = "";
     private string? message;
     private string? testResult;
+    private bool testOk;
     private bool testing;
 
     protected override void OnInitialized()
@@ -78,22 +81,24 @@
 
     private async Task TestConnection()
     {
+        testOk = false;
         if (string.IsNullOrWhiteSpace(serverUrl)) { testResult = "Enter an address first."; return; }
         testing = true;
         testResult = null;
         try
         {
             var info = await HomeSync.GetInfoAsync(serverUrl, syncToken);
-            testResult = $"✅ Connected to {info.Server} ({info.Region}, {string.Join(", ", info.Providers.Select(p => p.Name))})"
+            testOk = true;
+            testResult = $"Connected to {info.Server} ({info.Region}, {string.Join(", ", info.Providers.Select(p => p.Name))})"
                 + (info.TmdbApiKey is null ? " – server doesn't share the TMDB key." : ".");
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
-            testResult = "❌ Server needs a (different) sync token.";
+            testResult = "Server needs a (different) sync token.";
         }
         catch (Exception ex)
         {
-            testResult = "❌ Not reachable: " + HomeSyncClient.Describe(ex);
+            testResult = "Not reachable: " + HomeSyncClient.Describe(ex);
         }
         finally
         {

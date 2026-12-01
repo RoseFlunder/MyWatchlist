@@ -52,7 +52,8 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--bg3);
 }
-.brand { color: var(--fg); font-weight: 700; font-size: 1.1rem; }
+.brand { color: var(--fg); font-weight: 700; font-size: 1.1rem; display: inline-flex; align-items: center; gap: 8px; }
+.brand .brand-icon { color: var(--accent); }
 .sync-pill {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: .8rem; color: var(--muted);
@@ -129,12 +130,15 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 }
 .chip.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .chips.views .chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-select.chip.sort {
+/* Sort: icon + a borderless native dropdown inside one chip */
+.chip.sort-chip { cursor: pointer; padding-right: 10px; }
+.sort-select {
     appearance: none; -webkit-appearance: none;
-    padding-right: 14px; font-size: .9rem;
-    max-width: 60vw;
+    background: transparent; border: 0; color: inherit; font: inherit;
+    padding: 0; cursor: pointer; max-width: 46vw;
 }
-select.chip.sort option { background: var(--bg2); color: var(--fg); }
+.sort-select:focus { outline: none; }
+.sort-select option { background: var(--bg2); color: var(--fg); }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
 .filters { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
@@ -197,7 +201,8 @@ select.chip.sort option { background: var(--bg2); color: var(--fg); }
 }
 .badge.new { background: var(--accent); color: var(--accent-fg); }
 .badge.tv { background: rgba(255,255,255,.85); color: #111; }
-.badge.mark { background: rgba(0,0,0,.75); }
+.badge.mark { background: rgba(0,0,0,.75); display: inline-flex; align-items: center; gap: 2px; }
+.icon.filled { fill: currentColor; }
 .prov {
     width: 18px; height: 18px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
@@ -308,9 +313,13 @@ select.chip.sort option { background: var(--bg2); color: var(--fg); }
     font-size: 16px;
 }
 .panel.form .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
-.panel.form .test-result { font-size: .82rem; }
+.panel.form .test-result { font-size: .82rem; display: inline-flex; align-items: flex-start; gap: 6px; }
+.panel.form .test-result.ok .icon { color: var(--ok); }
+.panel.form .test-result.bad .icon { color: var(--danger); }
+.home-state { display: inline-flex; align-items: center; gap: 6px; }
+.home-state.ok .icon { color: var(--ok); }
 .action.save { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.action.settings-link { display: flex; width: 100%; margin-bottom: 12px; color: var(--fg); }
+.action.settings-link { display: flex; width: 100%; margin-bottom: 12px; color: var(--fg); gap: 8px; }
 .action.small { min-height: 38px; padding: 6px 14px; }
 .action:disabled { opacity: .5; }
 

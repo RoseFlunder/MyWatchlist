@@ -55,8 +55,12 @@
         </div>
 
         <div class="actions">
-            <button class="action @(Item.IsSeen ? "on" : "")" @onclick="ToggleSeen">@(Item.IsSeen ? "✓ Seen" : "Mark seen")</button>
-            <button class="action @(Item.OnWatchlist ? "on" : "")" @onclick="ToggleWatchlist">@(Item.OnWatchlist ? "🔖 On watchlist" : "🔖 Watchlist")</button>
+            <button class="action @(Item.IsSeen ? "on" : "")" @onclick="ToggleSeen">
+                <Icon Name="@(Item.IsSeen ? "check" : "seen")" Size="20" />@(Item.IsSeen ? "Seen" : "Mark seen")
+            </button>
+            <button class="action @(Item.OnWatchlist ? "on" : "")" @onclick="ToggleWatchlist">
+                <Icon Name="watchlist" Size="20" Class="@(Item.OnWatchlist ? "filled" : null)" />@(Item.OnWatchlist ? "On watchlist" : "Watchlist")
+            </button>
         </div>
 
         <div class="rating">
