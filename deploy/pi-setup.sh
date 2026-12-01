@@ -20,10 +20,10 @@ echo ">> System packages (ICU for .NET, rsync for deploying)"
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl git libicu-dev rsync
 
-echo ">> .NET 10 SDK (system-wide in $DOTNET_DIR; the server targets .NET 10)"
-if ! "$DOTNET_DIR/dotnet" --list-sdks 2>/dev/null | grep -q '^10\.'; then
+echo ">> .NET 11 SDK (system-wide in $DOTNET_DIR; the server targets .NET 11)"
+if ! "$DOTNET_DIR/dotnet" --list-sdks 2>/dev/null | grep -q '^11\.'; then
   curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
-  bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$DOTNET_DIR"
+  bash /tmp/dotnet-install.sh --channel 11.0 --install-dir "$DOTNET_DIR"
   rm -f /tmp/dotnet-install.sh
 fi
 ln -sf "$DOTNET_DIR/dotnet" /usr/local/bin/dotnet

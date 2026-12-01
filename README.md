@@ -1,6 +1,6 @@
 # MyWatchlist
 
-A small, mobile-first .NET 10 Blazor Server app that shows what's new on **Prime Video** and **HBO Max**, using data from TMDB (watch-provider data by JustWatch). It also lets you mark titles as seen, rate them, and see a ranked list of what you haven't watched yet. Data is stored in SQLite. It runs well on a Raspberry Pi.
+A small, mobile-first .NET 11 Blazor Server app that shows what's new on **Prime Video** and **HBO Max**, using data from TMDB (watch-provider data by JustWatch). It also lets you mark titles as seen, rate them, and see a ranked list of what you haven't watched yet. Data is stored in SQLite. It runs well on a Raspberry Pi.
 
 ## Features
 
@@ -89,7 +89,7 @@ Tested setup: Raspberry Pi 4, 64-bit Raspberry Pi OS, hostname `raspi`.
 
 ### Option A (recommended): build from git on the Pi
 
-**One-time setup.** This installs the .NET 10 SDK system-wide, creates the service user, folders and systemd service, then builds and starts the server.
+**One-time setup.** This installs the .NET 11 SDK system-wide, creates the service user, folders and systemd service, then builds and starts the server.
 
 ```bash
 git clone <your-repo-url> ~/MyWatchlist
@@ -162,7 +162,7 @@ Then on the phone, open the website → **Status → "📱 Install the Android a
 - **Away:** the app works with its own copy. It refreshes the catalog directly from TMDB (at most every 12 h) and keeps your changes until it reaches the server again. The Status page shows "🏠 Not at home".
 - The app talks to the server over plain **http**, since the server's https certificate is self-signed. Use the http port.
 
-Requirements for building: .NET 11 SDK with the MAUI Android workload (comes with Visual Studio 2026). The app targets `net11.0-android`; the website and Pi build stay on .NET 10.
+Requirements for building: .NET 11 SDK with the MAUI Android workload (comes with Visual Studio 2026). Everything targets .NET 11: the app `net11.0-android`, the website and Pi build `net11.0`.
 
 ## Development
 

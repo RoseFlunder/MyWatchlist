@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 $project = Join-Path $PSScriptRoot "src\MyWatchlist\MyWatchlist.csproj"
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    throw ".NET SDK not found. Install .NET 10 SDK from https://dot.net"
+    throw ".NET SDK not found. Install .NET 11 SDK from https://dot.net"
 }
 
 # TMDB token is kept in .NET user-secrets (outside the repo).

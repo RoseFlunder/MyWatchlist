@@ -234,11 +234,9 @@ else
 
     private void CloseSheet() => selected = null;
 
-    private void OnItemChanged()
-    {
-        // Keep the list stable while the sheet is open; items that no longer fit the view drop out on the next reload.
-        StateHasChanged();
-    }
+    // The event callback re-renders the list by itself. The list is kept stable while the sheet is open;
+    // items that no longer fit the view drop out on the next reload.
+    private void OnItemChanged() { }
 
     private void OnSyncChanged()
     {
