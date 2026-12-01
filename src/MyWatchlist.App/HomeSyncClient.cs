@@ -47,6 +47,7 @@ public sealed class HomeSyncClient(
     /// </summary>
     public static string Describe(Exception ex) => ex switch
     {
+        LocalNetworkDeniedException => "the app may not access your local network. Allow it in Android settings → Apps → Watchlist → Permissions → Nearby devices",
         TaskCanceledException or OperationCanceledException => $"no answer within {ReachabilityTimeout.TotalSeconds:0} seconds",
         HttpRequestException { StatusCode: { } code } => $"server answered {(int)code} {code}",
         HttpRequestException h when h.InnerException is { } inner => $"connection failed ({inner.GetType().Name}: {inner.Message})",
@@ -89,6 +90,9 @@ public sealed class HomeSyncClient(
         // Off the UI thread: Android's HTTP stack must not be driven from the main (Blazor) thread.
         Task.Run(async () =>
         {
+            // Android 17+: without the local network permission, connections to the home server just hang.
+            if (!await LocalNetworkPermission.EnsureAsync()) throw new LocalNetworkDeniedException();
+
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(ReachabilityTimeout);
             using var req = CreateRequest(HttpMethod.Get, serverUrl, token, "api/sync/info");
@@ -115,6 +119,11 @@ public sealed class HomeSyncClient(
             try
             {
                 info = await GetInfoAsync(serverUrl, settings.SyncToken, ct);
+            }
+            catch (LocalNetworkDeniedException ex)
+            {
+                State.Set(running: false, reachable: false, message: $"Can't sync: {Describe(ex)}.");
+                return false;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
             {

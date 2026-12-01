@@ -40,6 +40,7 @@ Links such as "TMDB page" or "Where to watch" open in your browser, outside the 
 | --- | --- |
 | Internet | Load the catalog from TMDB and sync with your home server |
 | Network state | Notice when you join Wi-Fi, to sync with your home server |
+| Local network ("Nearby devices", Android 17 and newer) | Reach your own home server on your Wi-Fi; asked once, only used for syncing |
 
 The app does not access your location, camera, microphone, contacts, files or photos.
 
