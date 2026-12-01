@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MyWatchlist.App.Components"
              x:Class="MyWatchlist.App.MainPage"
-             BackgroundColor="#0F1115">
+             BackgroundColor="#0F1115"
+             SafeAreaEdges="Container">
 
     <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html" BackgroundColor="#0F1115">
         <BlazorWebView.RootComponents>

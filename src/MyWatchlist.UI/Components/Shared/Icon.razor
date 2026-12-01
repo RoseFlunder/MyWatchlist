@@ -1,0 +1,51 @@
+@* Line icons drawn for MyWatchlist: 24×24 grid, 1.8 stroke, round ends, colored by `color` (currentColor). *@
+<svg class="icon @Class" viewBox="0 0 24 24" width="@Size" height="@Size" fill="none" stroke="currentColor"
+     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    @switch (Name)
+    {
+        case "discover":
+            @* sparkle: a large four-point star and a small one *@
+            <path d="M11 4.5 12.7 9.3 17.5 11 12.7 12.7 11 17.5 9.3 12.7 4.5 11 9.3 9.3Z" />
+            <path d="M18 15v4M16 17h4" />
+            break;
+        case "search":
+            <circle cx="10.5" cy="10.5" r="6" />
+            <path d="M15 15l5 5" />
+            break;
+        case "towatch":
+            @* play button in a circle *@
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M10.2 8.6 15.4 12l-5.2 3.4Z" />
+            break;
+        case "watchlist":
+            @* bookmark *@
+            <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.8L6 20V5a1 1 0 0 1 1-1Z" />
+            break;
+        case "seen":
+            @* check mark in a circle *@
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M8.3 12.3l2.5 2.5 5-5.4" />
+            break;
+        case "status":
+            @* sliders *@
+            <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+            <circle cx="15" cy="7" r="2" />
+            <circle cx="9" cy="17" r="2" />
+            break;
+        case "episodes":
+            @* TV with antenna *@
+            <rect x="3.5" y="7.5" width="17" height="12" rx="2" />
+            <path d="M8.5 3.5 12 7l3.5-3.5" />
+            break;
+        case "popular":
+            @* flame *@
+            <path d="M12 2.8c.8 3.4 5.7 5.5 5.7 11a5.7 5.7 0 0 1-11.4 0c0-2.8 1.5-4.4 2.7-6.1.4 1.7 1.1 2.8 2.2 3.4.3-3.1-.1-5.9.8-8.3Z" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public int Size { get; set; } = 24;
+    [Parameter] public string? Class { get; set; }
+}

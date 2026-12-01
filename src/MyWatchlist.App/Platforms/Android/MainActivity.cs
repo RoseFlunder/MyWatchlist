@@ -17,6 +17,12 @@ public class MainActivity : MauiAppCompatActivity
         {
             insets.AppearanceLightStatusBars = false;
             insets.AppearanceLightNavigationBars = false;
+
+            // No light gray scrim behind the 3-button navigation bar (e.g. Samsung's default):
+            // the app's dark background shows through instead. The page itself stays clear of the
+            // system bars via SafeAreaEdges in MainPage.xaml.
+            if (OperatingSystem.IsAndroidVersionAtLeast(29))
+                window.NavigationBarContrastEnforced = false;
         }
     }
 }

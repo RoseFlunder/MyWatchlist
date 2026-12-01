@@ -87,9 +87,13 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
     color: var(--muted); font-size: .68rem;
     min-width: 0;
 }
-.bottomnav a .ico { font-size: 1.3rem; line-height: 1; filter: grayscale(1) opacity(.7); }
+.bottomnav a .icon { flex: none; }
 .bottomnav a.active { color: var(--fg); }
-.bottomnav a.active .ico { filter: none; }
+.bottomnav a.active .icon { color: var(--accent); stroke-width: 2.1; }
+
+/* Line icons (Components/Shared/Icon.razor) */
+.icon { display: inline-block; vertical-align: middle; flex: none; }
+.chip .icon { margin-left: -2px; }
 
 /* Firefox for Android (class set in App.razor): menu under the header, and extra room at the bottom
    so nothing ends up hidden behind Firefox's own bottom toolbar. */

@@ -25,9 +25,9 @@
 @if (DiscoverChips)
 {
     <div class="chips views">
-        @foreach (var (v, label) in DiscoverViews)
+        @foreach (var (v, icon, label) in DiscoverViews)
         {
-            <button class="chip @(View == v ? "active" : "")" @onclick="() => SetView(v)">@label</button>
+            <button class="chip @(View == v ? "active" : "")" @onclick="() => SetView(v)"><Icon Name="@icon" Size="18" />@label</button>
         }
     </div>
 }
@@ -139,11 +139,11 @@ else
     [Parameter] public bool DiscoverChips { get; set; }
     [Parameter] public Func<CatalogView, string?>? Hint { get; set; }
 
-    private static readonly (CatalogView, string)[] DiscoverViews =
+    private static readonly (CatalogView, string Icon, string Label)[] DiscoverViews =
     [
-        (CatalogView.WhatsNew, "✨ What's new"),
-        (CatalogView.Airing, "📺 New episodes"),
-        (CatalogView.Popular, "🔥 Popular"),
+        (CatalogView.WhatsNew, "discover", "What's new"),
+        (CatalogView.Airing, "episodes", "New episodes"),
+        (CatalogView.Popular, "popular", "Popular"),
     ];
 
     private static readonly (CatalogSort, string)[] SortOptions =
