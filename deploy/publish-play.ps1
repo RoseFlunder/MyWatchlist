@@ -55,6 +55,11 @@ finally {
 }
 
 $aab = Get-ChildItem $out -Filter "*-Signed.aab" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $aab) { throw "No signed .aab was produced in $out" }
+
+# The build also leaves an unsigned bundle next to it, which Play rejects ("bundles must be signed").
+# Keep only the signed one, so the wrong file can't be picked for upload.
+Get-ChildItem $out -Filter "*.aab" | Where-Object { $_.Name -notlike "*-Signed.aab" } | Remove-Item -Force
 Write-Host ""
 Write-Host "Upload this file in the Play Console (version $VersionName, code $VersionCode):" -ForegroundColor Green
 Write-Host "  $($aab.FullName)" -ForegroundColor Green

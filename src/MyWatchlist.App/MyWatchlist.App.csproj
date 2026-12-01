@@ -15,7 +15,7 @@
 
         <ApplicationTitle>Watchlist</ApplicationTitle>
         <!-- Permanent once uploaded to Google Play – do not change. -->
-        <ApplicationId>app.stephandev.mywatchlist</ApplicationId>
+        <ApplicationId>de.stephandev.mywatchlist</ApplicationId>
         <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
         <ApplicationVersion>1</ApplicationVersion>
 
