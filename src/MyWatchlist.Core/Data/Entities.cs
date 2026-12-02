@@ -71,6 +71,19 @@ public class Availability
     public bool IsBaseline { get; set; }
 }
 
+/// <summary>
+/// A household-wide setting, shared by all devices through the home sync (newest wins) –
+/// e.g. which streaming services you subscribe to.
+/// </summary>
+public class SharedSetting
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
+    public DateTime UpdatedAtUtc { get; set; }
+    /// <summary>Change marker like <see cref="Title.PersonalSeq"/>.</summary>
+    public long Seq { get; set; }
+}
+
 public class Genre
 {
     public int Id { get; set; }

@@ -18,6 +18,7 @@ public class CatalogOptions
 {
     public const string Section = "Catalog";
 
+    /// <summary>All services whose catalogs are synced (whether you subscribe to them or not).</summary>
     public List<ProviderOptions> Providers { get; set; } = [];
 
     public double SyncIntervalHours { get; set; } = 6;
@@ -47,4 +48,10 @@ public class ProviderOptions
     public string Name { get; set; } = "";
     public List<int> TmdbProviderIds { get; set; } = [];
     public string Color { get; set; } = "#888";
+
+    /// <summary>
+    /// Counts as one of "My services" until the household picks its services on the Status page
+    /// (that choice is stored in the database and synced between devices).
+    /// </summary>
+    public bool Subscribed { get; set; }
 }

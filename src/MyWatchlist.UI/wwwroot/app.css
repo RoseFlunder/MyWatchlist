@@ -129,6 +129,7 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
     white-space: nowrap; font-size: .9rem;
 }
 .chip.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip.not-mine:not(.active) { opacity: .6; }
 .chips.views .chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 /* Sort: icon + a borderless native dropdown inside one chip */
 .chip.sort-chip { cursor: pointer; padding-right: 10px; }
@@ -361,6 +362,10 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 
 /* ---------- Status page ---------- */
 .panel { background: var(--bg2); border-radius: var(--radius); padding: 6px 14px; margin-bottom: 12px; }
+.panel.services { padding: 12px 14px 8px; }
+.panel.services h2 { font-size: 1rem; margin: 0 0 4px; }
+.panel.services .toggle { color: var(--fg); }
+.prov.not-mine, .prov-pill.not-mine { opacity: .45; }
 .panel .row {
     display: flex; justify-content: space-between; align-items: center; gap: 10px;
     padding: 9px 0; border-bottom: 1px solid var(--bg3);

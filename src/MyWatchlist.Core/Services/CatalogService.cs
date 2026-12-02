@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MyWatchlist.Data;
 using MyWatchlist.Sync;
@@ -24,7 +24,8 @@ public enum CatalogView
 
 public sealed record CatalogQuery(
     CatalogView View,
-    string? ProviderKey = null,
+    /// <summary>Only titles on these services; null = any service.</summary>
+    IReadOnlyCollection<string>? ProviderKeys = null,
     MediaType? MediaType = null,
     string? Genre = null,
     string? Search = null,
@@ -96,7 +97,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         var staleCutoff = now.AddDays(-opt.StaleAfterDays);
         var newCutoff = now.AddDays(-opt.NewArrivalDays);
         var today = DateOnly.FromDateTime(now);
-        var provider = string.IsNullOrEmpty(q.ProviderKey) ? null : q.ProviderKey;
+        var keys = q.ProviderKeys?.Distinct().ToList();
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var titles = db.Titles.AsNoTracking();
@@ -104,9 +105,9 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         // Availability filter (watchlist / seen / search show everything, even titles not on your services).
         var anyService = q.View is CatalogView.Watchlist or CatalogView.Seen or CatalogView.Search;
         if (!anyService)
-            titles = titles.Where(t => t.Availabilities.Any(a => a.LastSeenAtUtc >= staleCutoff && (provider == null || a.ProviderKey == provider)));
-        else if (provider != null)
-            titles = titles.Where(t => t.Availabilities.Any(a => a.ProviderKey == provider));
+            titles = titles.Where(t => t.Availabilities.Any(a => a.LastSeenAtUtc >= staleCutoff && (keys == null || keys.Contains(a.ProviderKey))));
+        else if (keys != null)
+            titles = titles.Where(t => t.Availabilities.Any(a => keys.Contains(a.ProviderKey)));
 
         if (q.MediaType is { } mt) titles = titles.Where(t => t.MediaType == mt);
         if (!string.IsNullOrEmpty(q.Genre))
@@ -144,7 +145,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             SeenAtUtc = t.SeenAtUtc,
             MyRating = t.MyRating,
             NewSinceUtc = t.Availabilities
-                .Where(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))
+                .Where(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))
                 .Max(a => (DateTime?)a.FirstSeenAtUtc),
             Providers = t.Availabilities
                 .Where(a => a.LastSeenAtUtc >= staleCutoff)
@@ -157,7 +158,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             // Mixes two date sources (added-at vs. release date), so the candidate set (a few hundred at most) is sorted in memory.
             var releasedFrom = today.AddDays(-opt.WhatsNewDays);
             var candidates = await Project(titles.Where(t =>
-                    t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))
+                    t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))
                     || (t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= releasedFrom)))
                 .ToListAsync(ct);
             IOrderedEnumerable<TitleView> sorted = q.Sort switch
@@ -178,7 +179,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         // 1) which titles belong to the view
         titles = q.View switch
         {
-            CatalogView.New => titles.Where(t => t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (provider == null || a.ProviderKey == provider))),
+            CatalogView.New => titles.Where(t => t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))),
             CatalogView.Airing => titles.Where(t => t.MediaType == MediaType.Tv && t.LastAiringSeenAtUtc >= now.AddDays(-3)),
             CatalogView.Unseen => titles.Where(t => t.SeenAtUtc == null),
             CatalogView.Watchlist => titles.Where(t => t.OnWatchlist),
@@ -198,7 +199,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             _ => q.View switch
             {
                 CatalogView.New => titles.OrderByDescending(t => t.Availabilities
-                    .Where(a => !a.IsBaseline && (provider == null || a.ProviderKey == provider))
+                    .Where(a => !a.IsBaseline && (keys == null || keys.Contains(a.ProviderKey)))
                     .Max(a => a.FirstSeenAtUtc)),
                 CatalogView.Unseen => OrderByWeightedRating(titles),
                 CatalogView.Watchlist => titles.OrderBy(t => t.SeenAtUtc != null).ThenByDescending(t => t.UpdatedAtUtc),
@@ -233,8 +234,42 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
 
     // Every personal change stamps PersonalUpdatedAtUtc (for "newest wins") and PersonalSeq (for "what changed since").
 
-    /// <summary>Raised after watchlist / seen / rating changed (the app uses it to push changes home soon).</summary>
+    /// <summary>Raised after watchlist / seen / rating or a shared setting changed (the app uses it to push changes home soon).</summary>
     public event Action? PersonalDataChanged;
+
+    public const string MyServicesSetting = "my-services";
+
+    /// <summary>
+    /// Keys of the services you subscribe to (shared by the household, synced via the home server).
+    /// Until chosen once: the services marked <see cref="ProviderOptions.Subscribed"/> in the configuration.
+    /// </summary>
+    public async Task<HashSet<string>> GetMyServicesAsync(CancellationToken ct = default)
+    {
+        var providers = options.CurrentValue.Providers;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var setting = await db.SharedSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == MyServicesSetting, ct);
+        var keys = setting is null
+            ? providers.Where(p => p.Subscribed).Select(p => p.Key)
+            : setting.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return keys.Where(k => providers.Any(p => p.Key == k)).ToHashSet();
+    }
+
+    public async Task SetMyServicesAsync(IEnumerable<string> keys, CancellationToken ct = default)
+    {
+        var value = string.Join(',', keys.Distinct().Order());
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var setting = await db.SharedSettings.FindAsync([MyServicesSetting], ct);
+        if (setting is null)
+        {
+            setting = new SharedSetting { Key = MyServicesSetting };
+            db.SharedSettings.Add(setting);
+        }
+        setting.Value = value;
+        setting.UpdatedAtUtc = DateTime.UtcNow;
+        setting.Seq = PersonalSeqClock.Next();
+        await db.SaveChangesAsync(ct);
+        PersonalDataChanged?.Invoke();
+    }
 
     public async Task SetWatchlistAsync(int titleId, bool on, CancellationToken ct = default)
     {

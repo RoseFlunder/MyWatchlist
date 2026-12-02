@@ -33,19 +33,14 @@
 }
 
 <div class="filters">
+    <ServiceChips Scope="@Scope" Providers="Providers" MyServices="myServices" OnChange="SetScope" />
     <div class="chips">
-        <button class="chip @(Ui.ProviderKey is null ? "active" : "")" @onclick="() => SetProvider(null)">All services</button>
-        @foreach (var p in Providers)
+        @if (View != CatalogView.Airing) @* New episodes: series only *@
         {
-            <button class="chip @(Ui.ProviderKey == p.Key ? "active" : "")" style="--c:@p.Color" @onclick="() => SetProvider(p.Key)">
-                <span class="dot" style="background:@p.Color"></span>@p.Name
-            </button>
+            <button class="chip @(Ui.MediaType is null ? "active" : "")" @onclick="() => SetType(null)">All</button>
+            <button class="chip @(Ui.MediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
+            <button class="chip @(Ui.MediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
         }
-    </div>
-    <div class="chips">
-        <button class="chip @(Ui.MediaType is null ? "active" : "")" @onclick="() => SetType(null)">All</button>
-        <button class="chip @(Ui.MediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
-        <button class="chip @(Ui.MediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
         <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore"><Icon Name="filter" Size="18" />Filter</button>
         <label class="chip sort-chip @(Ui.Sort != CatalogSort.Default ? "active" : "")">
             <Icon Name="sort" Size="18" />
@@ -98,6 +93,10 @@ else if (items.Count == 0)
         {
             <p><span class="spinner"></span> Sync in progress – titles will show up shortly.</p>
         }
+        else if (Scope == ServiceScopes.Mine && myServices.Count == 0)
+        {
+            <p>You haven't picked your services yet. Choose them on the <a href="status">Status</a> page, or look at “All services”.</p>
+        }
         else
         {
             <p>@EmptyText(View)</p>
@@ -120,7 +119,7 @@ else
         <div class="grid">
             @foreach (var t in items)
             {
-                <TitleCard Item="t" Providers="Providers" Ranked="View == CatalogView.Unseen" ShowNewness="View == CatalogView.WhatsNew" OnSelect="() => selected = t" />
+                <TitleCard Item="t" Providers="Providers" MyServices="myServices" Ranked="View == CatalogView.Unseen" ShowNewness="View == CatalogView.WhatsNew" OnSelect="() => selected = t" />
             }
         </div>
     }
@@ -132,7 +131,7 @@ else
 
 @if (selected is not null)
 {
-    <TitleSheet Item="selected" Providers="Providers" Genres="genreLookup" OnClose="CloseSheet" OnChanged="OnItemChanged" />
+    <TitleSheet Item="selected" Providers="Providers" MyServices="myServices" Genres="genreLookup" OnClose="CloseSheet" OnChanged="OnItemChanged" />
 }
 
 @code {
@@ -145,8 +144,8 @@ else
     private static readonly (CatalogView, string Icon, string Label)[] DiscoverViews =
     [
         (CatalogView.WhatsNew, "discover", "What's new"),
-        (CatalogView.Airing, "episodes", "New episodes"),
         (CatalogView.Popular, "popular", "Popular"),
+        (CatalogView.Airing, "episodes", "New episodes"),
     ];
 
     private static readonly (CatalogSort, string)[] SortOptions =
@@ -170,13 +169,28 @@ else
     private bool reloadPending;
 
     private List<ProviderOptions> Providers => CatalogOpts.CurrentValue.Providers;
+    private HashSet<string> myServices = [];
+
+    // Watchlist / Seen keep their own service filter (default: all), the catalog views default to your services.
+    private bool IsListView => View is CatalogView.Watchlist or CatalogView.Seen;
+    private string Scope
+    {
+        get
+        {
+            var scope = IsListView ? Ui.ListServiceScope : Ui.ServiceScope;
+            return scope is ServiceScopes.Mine or ServiceScopes.All || Providers.Any(p => p.Key == scope) ? scope : ServiceScopes.Mine;
+        }
+    }
+
+    // New episodes only has series, so it ignores the Movies / Series filter.
+    private MediaType? TypeFilter => View == CatalogView.Airing ? MediaType.Tv : Ui.MediaType;
 
     protected override async Task OnInitializedAsync()
     {
         dataVersion = Sync.DataVersion;
         Sync.Changed += OnSyncChanged;
         genreLookup = await Catalog.GetGenresAsync();
-        genres = await Catalog.GetGenreNamesAsync(Ui.MediaType);
+        genres = await Catalog.GetGenreNamesAsync(TypeFilter);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -190,13 +204,14 @@ else
         }
     }
 
-    private CatalogQuery BuildQuery(int skip) => new(View, Ui.ProviderKey, Ui.MediaType, Ui.Genre, Ui.Search,
+    private CatalogQuery BuildQuery(int skip) => new(View, ServiceScopes.Resolve(Scope, myServices), TypeFilter, Ui.Genre, Ui.Search,
         HideObscure: Ui.HideObscure, HideSeen: Ui.HideSeen, Sort: Ui.Sort, Skip: skip, Take: PageSize + 1);
 
     // keepLoaded: after a sync, keep as many titles as were already loaded ("Load more"), not just the first page.
     private async Task ReloadAsync(bool keepLoaded = false)
     {
         var take = keepLoaded ? Math.Max(items?.Count ?? 0, PageSize) : PageSize;
+        myServices = await Catalog.GetMyServicesAsync(); // may have changed on another device
         var result = await Catalog.QueryAsync(BuildQuery(0) with { Take = take + 1 });
         hasMore = result.Count > take;
         items = result.Take(take).ToList();
@@ -214,13 +229,24 @@ else
         loadingMore = false;
     }
 
-    private Task SetView(CatalogView v) { View = v; return ReloadAsync(); }
-    private Task SetProvider(string? key) { Ui.ProviderKey = key; return ReloadAsync(); }
+    private async Task SetView(CatalogView v)
+    {
+        View = v;
+        genres = await Catalog.GetGenreNamesAsync(TypeFilter);
+        await ReloadAsync();
+    }
+
+    private Task SetScope(string scope)
+    {
+        if (IsListView) Ui.ListServiceScope = scope;
+        else Ui.ServiceScope = scope;
+        return ReloadAsync();
+    }
 
     private async Task SetType(MediaType? t)
     {
         Ui.MediaType = t;
-        genres = await Catalog.GetGenreNamesAsync(t);
+        genres = await Catalog.GetGenreNamesAsync(TypeFilter);
         await ReloadAsync();
     }
 
@@ -259,7 +285,7 @@ else
             if (selected is not null) reloadPending = true;
             else await ReloadAsync(keepLoaded: true);
             genreLookup = await Catalog.GetGenresAsync();
-            genres = await Catalog.GetGenreNamesAsync(Ui.MediaType);
+            genres = await Catalog.GetGenreNamesAsync(TypeFilter);
         }
         StateHasChanged();
     });

@@ -28,7 +28,7 @@
                 var opt = Providers.FirstOrDefault(o => o.Key == p.Key);
                 if (opt is not null)
                 {
-                    <span class="prov-pill" style="background:@opt.Color">@opt.Name@(p.IsNew ? " · new" : "")</span>
+                    <span class="prov-pill @(MyServices?.Contains(p.Key) ?? true ? "" : "not-mine")" style="background:@opt.Color" title="@(MyServices?.Contains(p.Key) ?? true ? "" : "Not one of your services")">@opt.Name@(p.IsNew ? " · new" : "")</span>
                 }
             }
         </div>
@@ -99,6 +99,7 @@
 @code {
     [Parameter, EditorRequired] public TitleView Item { get; set; } = null!;
     [Parameter] public List<ProviderOptions> Providers { get; set; } = [];
+    [Parameter] public IReadOnlySet<string>? MyServices { get; set; }
     [Parameter] public Dictionary<(int, MediaType), string> Genres { get; set; } = [];
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }

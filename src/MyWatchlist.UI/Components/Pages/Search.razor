@@ -20,7 +20,7 @@
     <button class="chip @(Ui.SearchMediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
     <button class="chip @(Ui.SearchMediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
     <button class="chip @(Ui.SearchMyServicesOnly ? "active" : "")" @onclick="ToggleMyServices">
-        @foreach (var p in Providers) { <span class="dot" style="background:@p.Color"></span> }
+        @foreach (var p in Providers.Where(p => myServices.Contains(p.Key))) { <span class="dot" style="background:@p.Color"></span> }
         My services only
     </button>
 </div>
@@ -61,7 +61,7 @@ else if (people.Count > 0 && !searching)
 }
 else if (Ui.SearchPerson is null && Ui.SearchQuery.Trim().Length < 2)
 {
-    <p class="hint">Searches all movies, series and people (actors, directors) on TMDB – also titles not on @string.Join(" / ", Providers.Select(p => p.Name)). Your services show as badges.</p>
+    <p class="hint">Searches all movies, series and people (actors, directors) on TMDB – on any service or none. Your services show as badges; “My services only” narrows it down to them.</p>
 }
 else if (Visible.Count == 0)
 {
@@ -81,18 +81,19 @@ else
     <div class="grid">
         @foreach (var t in Visible)
         {
-            <TitleCard @key="(t.TmdbId, t.MediaType)" Item="t" Providers="Providers" ShowWhere="online" OnSelect="() => Open(t)" />
+            <TitleCard @key="(t.TmdbId, t.MediaType)" Item="t" Providers="Providers" MyServices="myServices" ShowWhere="online" OnSelect="() => Open(t)" />
         }
     </div>
 }
 
 @if (selected is not null)
 {
-    <TitleSheet Item="selected" Providers="Providers" Genres="genreLookup" OnClose="() => selected = null" OnChanged="() => { }" />
+    <TitleSheet Item="selected" Providers="Providers" MyServices="myServices" Genres="genreLookup" OnClose="() => selected = null" OnChanged="() => { }" />
 }
 
 @code {
     private List<TitleView> results = [];
+    private HashSet<string> myServices = [];
     private List<PersonHit> people = [];
     private TitleView? selected;
     private bool searching, online = true;
@@ -105,12 +106,13 @@ else
 
     private List<TitleView> Visible => results
         .Where(t => Ui.SearchMediaType is null || t.MediaType == Ui.SearchMediaType)
-        .Where(t => !Ui.SearchMyServicesOnly || t.Providers.Count > 0)
+        .Where(t => !Ui.SearchMyServicesOnly || t.Providers.Any(p => myServices.Contains(p.Key)))
         .ToList();
 
     protected override async Task OnInitializedAsync()
     {
         genreLookup = await Catalog.GetGenresAsync();
+        myServices = await Catalog.GetMyServicesAsync();
         if (Ui.SearchPerson is { } person) await RunPersonAsync(person, NewToken());
         else if (Ui.SearchQuery.Trim().Length >= 2) await RunSearchAsync(Ui.SearchQuery, NewToken());
     }

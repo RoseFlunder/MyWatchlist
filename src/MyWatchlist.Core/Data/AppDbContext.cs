@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Availability> Availabilities => Set<Availability>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
+    public DbSet<SharedSetting> SharedSettings => Set<SharedSetting>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -38,5 +39,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         b.Entity<SyncRun>(e => e.HasIndex(r => new { r.ProviderKey, r.StartedAtUtc }));
+
+        b.Entity<SharedSetting>(e =>
+        {
+            e.HasKey(s => s.Key);
+            e.Property(s => s.Key).HasMaxLength(100);
+            e.Property(s => s.Value).HasMaxLength(2000);
+            e.HasIndex(s => s.Seq);
+        });
     }
 }

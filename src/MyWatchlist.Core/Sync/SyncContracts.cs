@@ -73,11 +73,15 @@ public sealed record PersonalChange(
 /// <summary>GET /api/sync/changes?known=… – the server's change version (long-polled by the app while open).</summary>
 public sealed record SyncChanges(long Version);
 
+/// <summary>A household setting (e.g. "my-services"); newest wins.</summary>
+public sealed record SettingChange(string Key, string Value, DateTime UpdatedAtUtc);
+
 /// <summary>POST /api/sync/personal – the app's changes plus the cursor from its last sync (0 = first sync).</summary>
-public sealed record PersonalSyncRequest(long Since, List<PersonalChange> Changes);
+/// <remarks><c>Settings</c> is optional, so older apps and servers keep working without it.</remarks>
+public sealed record PersonalSyncRequest(long Since, List<PersonalChange> Changes, List<SettingChange>? Settings = null);
 
 /// <summary>Server changes since the request's cursor, and the cursor to send next time.</summary>
-public sealed record PersonalSyncResponse(long Cursor, int Applied, int Ignored, List<PersonalChange> Changes);
+public sealed record PersonalSyncResponse(long Cursor, int Applied, int Ignored, List<PersonalChange> Changes, List<SettingChange>? Settings = null);
 
 public sealed record AvailabilityDto(string ProviderKey, DateTime FirstSeenAtUtc, DateTime LastSeenAtUtc, bool IsBaseline);
 

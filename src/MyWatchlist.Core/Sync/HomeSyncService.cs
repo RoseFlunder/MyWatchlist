@@ -19,6 +19,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var (applied, ignored) = await ApplyPersonalChangesAsync(db, request.Changes, ct);
+        applied += await ApplySettingChangesAsync(db, request.Settings ?? [], ct);
         if (applied > 0) status.NotifyDataChanged(); // open web pages show the phone's changes
 
         var since = request.Since;
@@ -27,8 +28,36 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
             .OrderBy(t => t.PersonalSeq)
             .ToListAsync(ct);
 
-        logger.LogInformation("Personal sync: {Applied} applied, {Ignored} ignored, {Out} sent back", applied, ignored, changes.Count);
-        return new PersonalSyncResponse(cursor, applied, ignored, changes.Select(ToPersonalChange).ToList());
+        var settings = await db.SharedSettings.AsNoTracking().Where(s => s.Seq > since).ToListAsync(ct);
+
+        logger.LogInformation("Personal sync: {Applied} applied, {Ignored} ignored, {Out} sent back", applied, ignored, changes.Count + settings.Count);
+        return new PersonalSyncResponse(cursor, applied, ignored, changes.Select(ToPersonalChange).ToList(),
+            settings.Select(s => new SettingChange(s.Key, s.Value, s.UpdatedAtUtc)).ToList());
+    }
+
+    /// <summary>Applies household settings with "newest wins"; returns how many changed.</summary>
+    public static async Task<int> ApplySettingChangesAsync(AppDbContext db, IReadOnlyCollection<SettingChange> changes, CancellationToken ct)
+    {
+        var applied = 0;
+        foreach (var c in changes.Where(c => !string.IsNullOrEmpty(c.Key)).OrderBy(c => c.UpdatedAtUtc))
+        {
+            var setting = await db.SharedSettings.FindAsync([c.Key], ct);
+            if (setting is null)
+            {
+                setting = new SharedSetting { Key = c.Key };
+                db.SharedSettings.Add(setting);
+            }
+            else if (setting.UpdatedAtUtc >= c.UpdatedAtUtc)
+            {
+                continue;
+            }
+            setting.Value = c.Value;
+            setting.UpdatedAtUtc = c.UpdatedAtUtc;
+            setting.Seq = PersonalSeqClock.Next();
+            applied++;
+        }
+        await db.SaveChangesAsync(ct);
+        return applied;
     }
 
     /// <summary>Applies changes with "newest wins". Unknown titles are created from the change's snapshot.</summary>

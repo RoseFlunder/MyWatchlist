@@ -266,19 +266,24 @@ public sealed class HomeSyncClient(
         var dirty = await db.Titles.AsNoTracking()
             .Where(t => t.PersonalSeq > pushedSeq && t.PersonalUpdatedAtUtc != null)
             .ToListAsync(ct);
+        var dirtySettings = await db.SharedSettings.AsNoTracking().Where(s => s.Seq > pushedSeq).ToListAsync(ct);
 
         using var req = CreateRequest(HttpMethod.Post, serverUrl, settings.SyncToken, "api/sync/personal");
-        req.Content = JsonContent.Create(new PersonalSyncRequest(settings.PersonalCursor, dirty.Select(HomeSyncService.ToPersonalChange).ToList()), options: SyncJson.Options);
+        req.Content = JsonContent.Create(new PersonalSyncRequest(settings.PersonalCursor,
+            dirty.Select(HomeSyncService.ToPersonalChange).ToList(),
+            dirtySettings.Select(s => new SettingChange(s.Key, s.Value, s.UpdatedAtUtc)).ToList()), options: SyncJson.Options);
         using var res = await Http.SendAsync(req, ct);
         res.EnsureSuccessStatusCode();
         var response = (await res.Content.ReadFromJsonAsync<PersonalSyncResponse>(SyncJson.Options, ct))!;
 
         // Server changes win where they are newer (same rule as on the server).
         var (applied, _) = await HomeSyncService.ApplyPersonalChangesAsync(db, response.Changes, ct);
+        applied += await HomeSyncService.ApplySettingChangesAsync(db, response.Settings ?? [], ct);
 
-        if (dirty.Count > 0) settings.PushedSeq = Math.Max(pushedSeq, dirty.Max(t => t.PersonalSeq));
+        var pushed = dirty.Select(t => t.PersonalSeq).Concat(dirtySettings.Select(s => s.Seq)).DefaultIfEmpty(pushedSeq).Max();
+        settings.PushedSeq = Math.Max(pushedSeq, pushed);
         settings.PersonalCursor = response.Cursor;
-        return (dirty.Count, applied);
+        return (dirty.Count + dirtySettings.Count, applied);
     }
 
     private async Task<int> PullCatalogAsync(string serverUrl, CancellationToken ct)

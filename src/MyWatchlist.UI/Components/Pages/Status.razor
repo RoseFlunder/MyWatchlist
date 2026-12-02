@@ -25,10 +25,22 @@
     <DynamicComponent Type="panel" />
 }
 
+<section class="panel services">
+    <h2>Your services</h2>
+    <p class="muted">The services you subscribe to – used by “My services”. Shared by everyone syncing with your home server.</p>
+    @foreach (var p in CatalogOpts.CurrentValue.Providers)
+    {
+        var key = p.Key;
+        <label class="toggle">
+            <input type="checkbox" checked="@myServices.Contains(key)" @onchange="e => ToggleService(key, (bool)e.Value!)" />
+            <span class="dot" style="background:@p.Color"></span>@p.Name
+        </label>
+    }
+</section>
+
 <section class="panel">
     <div class="row"><span>TMDB</span><strong>@(Tmdb.IsConfigured ? "configured" : "API key missing")</strong></div>
     <div class="row"><span>Region / language</span><strong>@Tmdb.Options.Region / @Tmdb.Options.Language</strong></div>
-    <div class="row"><span>Services</span><strong>@string.Join(", ", CatalogOpts.CurrentValue.Providers.Select(p => p.Name))</strong></div>
     <div class="row"><span>Titles in database</span><strong>@stats.Titles.ToString("N0")</strong></div>
     <div class="row"><span>Seen / watchlist</span><strong>@stats.Seen / @stats.Watchlist</strong></div>
     <div class="row"><span>Auto sync</span><strong>every @CatalogOpts.CurrentValue.SyncIntervalHours h</strong></div>
@@ -85,6 +97,7 @@
 @code {
     private List<SyncRun> runs = [];
     private (int Titles, int Seen, int Watchlist) stats;
+    private HashSet<string> myServices = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -96,6 +109,13 @@
     {
         runs = await Catalog.GetRecentSyncRunsAsync();
         stats = await Catalog.GetStatsAsync();
+        myServices = await Catalog.GetMyServicesAsync();
+    }
+
+    private async Task ToggleService(string key, bool on)
+    {
+        if (on) myServices.Add(key); else myServices.Remove(key);
+        await Catalog.SetMyServicesAsync(myServices);
     }
 
     private void SyncNow()

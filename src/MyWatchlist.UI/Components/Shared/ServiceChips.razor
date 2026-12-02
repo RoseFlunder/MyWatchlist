@@ -1,0 +1,28 @@
+@* Service filter: "My services" (the household's subscriptions), "All services", then each single service.
+   Services you don't subscribe to are dimmed. *@
+<div class="chips">
+    <button class="chip @(Scope == ServiceScopes.Mine ? "active" : "")" @onclick="() => OnChange.InvokeAsync(ServiceScopes.Mine)">
+        @foreach (var p in Providers.Where(p => MyServices.Contains(p.Key)))
+        {
+            <span class="dot" style="background:@p.Color"></span>
+        }
+        My services
+    </button>
+    <button class="chip @(Scope == ServiceScopes.All ? "active" : "")" @onclick="() => OnChange.InvokeAsync(ServiceScopes.All)">All services</button>
+    @foreach (var p in Providers)
+    {
+        var key = p.Key;
+        var mine = MyServices.Contains(key);
+        <button class="chip @(Scope == key ? "active" : "") @(mine ? "" : "not-mine")" title="@(mine ? p.Name : $"{p.Name} – not one of your services")"
+                @onclick="() => OnChange.InvokeAsync(key)">
+            <span class="dot" style="background:@p.Color"></span>@p.Name
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Scope { get; set; } = ServiceScopes.Mine;
+    [Parameter] public List<ProviderOptions> Providers { get; set; } = [];
+    [Parameter] public IReadOnlySet<string> MyServices { get; set; } = new HashSet<string>();
+    [Parameter] public EventCallback<string> OnChange { get; set; }
+}

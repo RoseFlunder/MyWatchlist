@@ -18,7 +18,7 @@
                 var opt = Providers.FirstOrDefault(o => o.Key == p.Key);
                 if (opt is not null)
                 {
-                    <span class="prov" style="background:@opt.Color" title="@opt.Name">@opt.Name[..1]</span>
+                    <span class="prov @(IsMine(p.Key) ? "" : "not-mine")" style="background:@opt.Color" title="@opt.Name">@opt.Name[..1]</span>
                 }
             }
             @if (Item.OnWatchlist) { <span class="badge mark" title="On watchlist"><Icon Name="watchlist" Size="12" Class="filled" /></span> }
@@ -55,6 +55,8 @@
 @code {
     [Parameter, EditorRequired] public TitleView Item { get; set; } = null!;
     [Parameter] public List<ProviderOptions> Providers { get; set; } = [];
+    /// <summary>Your subscriptions; other services' badges are dimmed. Null = treat all as yours.</summary>
+    [Parameter] public IReadOnlySet<string>? MyServices { get; set; }
     [Parameter] public bool Ranked { get; set; }
     /// <summary>Show when it became new (added date or release date) instead of the year.</summary>
     [Parameter] public bool ShowNewness { get; set; }
@@ -62,14 +64,17 @@
     [Parameter] public bool ShowWhere { get; set; }
     [Parameter] public EventCallback OnSelect { get; set; }
 
+    private bool IsMine(string key) => MyServices?.Contains(key) ?? true;
+
     private string WhereText
     {
         get
         {
             if (!Item.StreamingChecked) return "checking…";
             if (Item.Streaming is not { } s) return "";
-            if (s.OnYourServices.Count > 0) return "on your services";
-            if (s.AlsoStreaming.Count > 0) return s.AlsoStreaming.Count > 1 ? $"{s.AlsoStreaming[0]} +{s.AlsoStreaming.Count - 1}" : s.AlsoStreaming[0];
+            if (s.OnYourServices.Any(p => IsMine(p.Key))) return "on your services";
+            var other = s.OnYourServices.Select(p => p.Name).Concat(s.AlsoStreaming).ToList();
+            if (other.Count > 0) return other.Count > 1 ? $"{other[0]} +{other.Count - 1}" : other[0];
             return s.RentOrBuy.Count > 0 ? "rent / buy only" : "not streaming";
         }
     }
