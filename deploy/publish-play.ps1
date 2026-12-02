@@ -35,6 +35,11 @@ if (-not [IO.Path]::IsPathRooted($keyStore)) {
 }
 if (-not (Test-Path $keyStore)) { throw "Keystore not found: $keyStore" }
 
+# Remove bundles of earlier builds, so an old one (with an already used version code) can't be uploaded by mistake.
+New-Item -ItemType Directory -Force $out | Out-Null
+Get-ChildItem $out -Filter "*.aab" | Remove-Item -Force
+$started = Get-Date
+
 # Hand the passwords to the build without putting them on the command line.
 $env:MYWATCHLIST_STORE_PASS = $props.storePassword
 $env:MYWATCHLIST_KEY_PASS = $props.keyPassword
@@ -55,7 +60,7 @@ finally {
 }
 
 $aab = Get-ChildItem $out -Filter "*-Signed.aab" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $aab) { throw "No signed .aab was produced in $out" }
+if (-not $aab -or $aab.LastWriteTime -lt $started) { throw "No new signed .aab was produced in $out" }
 
 # The build also leaves an unsigned bundle next to it, which Play rejects ("bundles must be signed").
 # Keep only the signed one, so the wrong file can't be picked for upload.
