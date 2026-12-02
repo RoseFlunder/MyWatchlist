@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 using Microsoft.Extensions.Options;
 using MyWatchlist.Data;
 using MyWatchlist.Sync;
@@ -9,8 +10,6 @@ public enum CatalogView
 {
     /// <summary>Default: detected new arrivals + fresh releases (last <see cref="CatalogOptions.WhatsNewDays"/> days), newest first.</summary>
     WhatsNew,
-    /// <summary>Titles that appeared on a service after its first (baseline) sync.</summary>
-    New,
     /// <summary>Series with episodes that aired recently.</summary>
     Airing,
     /// <summary>Available and not seen yet, best ranked first.</summary>
@@ -91,7 +90,7 @@ public sealed class TitleView
     public int? LatestSeason { get; set; }
     public DateTime? LatestSeasonStartUtc { get; set; }
 
-    /// <summary>Seen series whose newest season you haven't seen: that season's number.</summary>
+    /// <summary>Seen series whose newest season you haven't seen: that season's number (see <see cref="TitleRules.HasUnseenNewSeason"/>).</summary>
     public int? NewSeason => MediaType == MediaType.Tv && SeenAtUtc is { } seen && LatestSeason is { } latest
         && (SeenSeasons is { } s ? latest > s : LatestSeasonStartUtc > seen) ? latest : null;
 
@@ -147,10 +146,9 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             titles = titles.Where(t => t.PosterPath != null && (t.VoteCount >= 5 || t.Popularity >= 8));
         if (q.HideSeen && q.View is CatalogView.WhatsNew or CatalogView.Airing)
             // Seen series with a season you haven't seen still count as new.
-            titles = titles.Where(t => t.SeenAtUtc == null || (t.MediaType == MediaType.Tv && t.SeenAtUtc != null && t.LatestSeason != null
-                        && (t.SeenSeasons != null ? t.LatestSeason > t.SeenSeasons : t.LatestSeasonStartUtc > t.SeenAtUtc)));
+            titles = titles.Where(TitleRules.NotSeen.OrElse(TitleRules.HasUnseenNewSeason));
         else if (q.HideSeen && q.View != CatalogView.Seen)
-            titles = titles.Where(t => t.SeenAtUtc == null);
+            titles = titles.Where(TitleRules.NotSeen);
 
         IQueryable<TitleView> Project(IQueryable<Title> source) => source.Select(t => new TitleView
         {
@@ -187,11 +185,12 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             // Mixes two date sources (added-at vs. release date), so the candidate set (a few hundred at most) is sorted in memory.
             var releasedFrom = today.AddDays(-opt.WhatsNewDays);
             var seasonFrom = now.AddDays(-opt.WhatsNewDays);
-            var candidates = await Project(titles.Where(t =>
-                    (t.MediaType == MediaType.Tv && t.SeenAtUtc != null && t.LatestSeason != null
-                        && (t.SeenSeasons != null ? t.LatestSeason > t.SeenSeasons : t.LatestSeasonStartUtc > t.SeenAtUtc) && t.LatestSeasonStartUtc >= seasonFrom) ||
-                    t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))
-                    || (t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= releasedFrom)))
+            Expression<Func<Title, bool>> seasonStartedRecently = t => t.LatestSeasonStartUtc >= seasonFrom;
+            Expression<Func<Title, bool>> newOnServiceOrReleased = t =>
+                t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))
+                || (t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= releasedFrom);
+            var candidates = await Project(titles.Where(
+                    TitleRules.HasUnseenNewSeason.AndAlso(seasonStartedRecently).OrElse(newOnServiceOrReleased)))
                 .ToListAsync(ct);
             IOrderedEnumerable<TitleView> sorted = q.Sort switch
             {
@@ -211,9 +210,8 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         // 1) which titles belong to the view
         titles = q.View switch
         {
-            CatalogView.New => titles.Where(t => t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))),
             CatalogView.Airing => titles.Where(t => t.MediaType == MediaType.Tv && t.LastAiringSeenAtUtc >= now.AddDays(-3)),
-            CatalogView.Unseen => titles.Where(t => t.SeenAtUtc == null),
+            CatalogView.Unseen => titles.Where(TitleRules.NotSeen),
             CatalogView.Watchlist => titles.Where(t => t.OnWatchlist),
             CatalogView.Seen => titles.Where(t => t.SeenAtUtc != null),
             _ => titles,
@@ -230,9 +228,6 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             CatalogSort.SeenDate => titles.OrderByDescending(t => t.SeenAtUtc),
             _ => q.View switch
             {
-                CatalogView.New => titles.OrderByDescending(t => t.Availabilities
-                    .Where(a => !a.IsBaseline && (keys == null || keys.Contains(a.ProviderKey)))
-                    .Max(a => a.FirstSeenAtUtc)),
                 CatalogView.Unseen => OrderByWeightedRating(titles),
                 CatalogView.Watchlist => titles.OrderBy(t => t.SeenAtUtc != null).ThenByDescending(t => t.UpdatedAtUtc),
                 CatalogView.Seen => titles.OrderByDescending(t => t.MyRating).ThenByDescending(t => t.SeenAtUtc),

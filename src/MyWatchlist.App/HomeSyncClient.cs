@@ -49,6 +49,7 @@ public sealed class HomeSyncClient(
     {
         LocalNetworkDeniedException => "the app may not access your local network. Allow it in Android settings → Apps → Watchlist → Permissions → Nearby devices",
         TaskCanceledException or OperationCanceledException => $"no answer within {ReachabilityTimeout.TotalSeconds:0} seconds",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.UpgradeRequired } => "the app and the home server have different versions – update both",
         HttpRequestException { StatusCode: { } code } => $"server answered {(int)code} {code}",
         HttpRequestException h when h.InnerException is { } inner => $"connection failed ({inner.GetType().Name}: {inner.Message})",
         _ => $"{ex.GetType().Name}: {ex.Message}",
@@ -210,6 +211,15 @@ public sealed class HomeSyncClient(
                 return false;
             }
 
+            // Different data format: syncing would reset fields one side doesn't know – stop until both are updated.
+            if (info.ProtocolVersion != SyncProtocol.Version)
+            {
+                var update = info.ProtocolVersion < SyncProtocol.Version ? "the home server" : "this app";
+                State.Set(running: false, reachable: true,
+                    message: $"Not synced: {update} is out of date (sync version {info.ProtocolVersion} vs. {SyncProtocol.Version}). Update {update} – your changes are kept.");
+                return false;
+            }
+
             // First contact: take over the TMDB key and region/language, so nothing has to be typed on the phone.
             if (string.IsNullOrEmpty(settings.TmdbApiKey) && !string.IsNullOrEmpty(info.TmdbApiKey))
             {
@@ -317,6 +327,7 @@ public sealed class HomeSyncClient(
     {
         var req = new HttpRequestMessage(method, new Uri(new Uri(AppSettings.NormalizeServerUrl(serverUrl)), path));
         if (!string.IsNullOrEmpty(token)) req.Headers.Add("X-Sync-Token", token);
+        req.Headers.Add(SyncProtocol.Header, SyncProtocol.Version.ToString());
         return req;
     }
 }

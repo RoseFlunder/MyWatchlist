@@ -39,18 +39,8 @@ public static class MauiProgram
         var connectionString = new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
         builder.Services.AddDbContextFactory<AppDbContext>(o => o.UseSqlite(connectionString));
 
-        builder.Services.AddHttpClient(TmdbClient.HttpClientName, c =>
-        {
-            c.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-            c.Timeout = TimeSpan.FromSeconds(30);
-        });
-        builder.Services.AddSingleton<TmdbClient>();
-        builder.Services.AddSingleton<SyncStatus>();
-        builder.Services.AddSingleton<SeasonService>();
-        builder.Services.AddSingleton<CatalogSyncService>();
-        builder.Services.AddSingleton<CatalogService>();
+        builder.Services.AddMyWatchlistCore();
         builder.Services.AddSingleton<CatalogSyncScheduler>();
-        builder.Services.AddSingleton<TitleSearchService>();
 
         // Sync with the home server (address set in the app settings, per request).
         builder.Services.AddHttpClient(HomeSyncClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));

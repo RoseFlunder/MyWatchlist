@@ -13,6 +13,18 @@ public static class SyncJson
     };
 }
 
+/// <summary>
+/// Version of the sync data format. Bump it when a synced field is added that an older app or server
+/// would reset (by syncing the title back without it). App and server only sync on the same version.
+/// 1 = first version, 2 = shared settings ("My services") and seen seasons.
+/// </summary>
+public static class SyncProtocol
+{
+    public const int Version = 2;
+    /// <summary>Request header with the app's version; the server refuses personal sync from older apps.</summary>
+    public const string Header = "X-Sync-Protocol";
+}
+
 // Data exchanged between the Android app and the home server (/api/sync/*).
 // Titles are identified by (TmdbId, MediaType) – database ids differ between devices.
 
@@ -23,7 +35,9 @@ public sealed record SyncInfo(
     string Region,
     string Language,
     string? TmdbApiKey,
-    List<ProviderOptions> Providers);
+    List<ProviderOptions> Providers,
+    /// <summary><see cref="SyncProtocol.Version"/> of the server (servers from before it existed: 1).</summary>
+    int ProtocolVersion = 1);
 
 /// <summary>Catalog data of a title (from TMDB).</summary>
 public sealed record TitleSnapshot(

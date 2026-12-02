@@ -71,7 +71,9 @@
     }
 
     // The content area scrolls instead of the window, so reset it when switching tabs.
-    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = ScrollTopAsync();
+
+    private async Task ScrollTopAsync()
     {
         try { await JS.InvokeVoidAsync("mwScrollTop"); }
         catch (JSDisconnectedException) { }

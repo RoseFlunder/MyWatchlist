@@ -91,6 +91,13 @@
             testOk = true;
             testResult = $"Connected to {info.Server} ({info.Region}, {string.Join(", ", info.Providers.Select(p => p.Name))})"
                 + (info.TmdbApiKey is null ? " – server doesn't share the TMDB key." : ".");
+            if (info.ProtocolVersion != MyWatchlist.Sync.SyncProtocol.Version)
+            {
+                testOk = false;
+                testResult += info.ProtocolVersion < MyWatchlist.Sync.SyncProtocol.Version
+                    ? " But the server is older than this app – update the server, then it syncs."
+                    : " But this app is older than the server – update the app, then it syncs.";
+            }
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {

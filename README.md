@@ -174,6 +174,7 @@ Requirements for building: .NET 11 SDK with the MAUI Android workload (comes wit
 | `src/MyWatchlist.UI` | The Blazor UI as a Razor class library: pages, components, `app.css`, `app.js`. Shared by website and app |
 | `src/MyWatchlist` | The website / home server: host page, HTTPS, background TMDB sync, sync API, APK download |
 | `src/MyWatchlist.App` | The Android app (MAUI Blazor Hybrid): local SQLite, settings page, TMDB refresh, home sync (`HomeSyncClient`) |
+| `src/MyWatchlist.Tests` | Tests for sync merging, catalog queries and rules (SQLite in memory): `dotnet test src/MyWatchlist.Tests` |
 
 - Schema changes: `dotnet ef migrations add <Name> -p src/MyWatchlist.Core -s src/MyWatchlist -o Data/Migrations` (the tool is in `dotnet-tools.json`, so run `dotnet tool restore` first). Migrations are applied automatically on startup.
 
@@ -187,7 +188,9 @@ The server offers a small JSON API under `/api/sync`. Titles are matched by TMDB
 | `POST /api/sync/personal` | Send `{ since, changes[] }` with watchlist/seen/rating changes; get back everything changed on the server since `since` plus the next cursor. The newest change (by `UpdatedAtUtc`) wins |
 | `GET /api/sync/catalog?since=&afterId=&take=` | Catalog titles with availability ("new on service" info), changed since a cursor, in pages (`hasMore`, `nextSince`, `nextAfterId`) |
 
-Set `SyncApi:Token` (env `SyncApi__Token`) to require an `X-Sync-Token` header. Without it, anyone on your network can use the API, just like the website.
+Set `SyncApi:Token` (env `SyncApi__Token`) to require an `X-Sync-Token` header. Without it, anyone on your network can use the API, just like the website, and `/info` hands out the TMDB key (turn that off with `SyncApi:ShareTmdbKey=false`).
+
+App and server only sync with the same data format (`SyncProtocol.Version`, sent as `X-Sync-Protocol` and in `/info`): an older app or server would reset fields it doesn't know. If they differ, the app shows which one to update and keeps its changes; the server answers `426` to personal sync from other versions. Bump the version whenever a synced field is added.
 
 ---
 [Privacy policy](PRIVACY.md) of the Android app.

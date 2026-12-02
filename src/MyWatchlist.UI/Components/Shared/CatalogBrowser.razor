@@ -186,6 +186,7 @@ else
     private Dictionary<(int, MediaType), string> genreLookup = [];
     private int dataVersion;
     private bool reloadPending;
+    private int loadId; // filters tapped quickly: only the newest query's result is shown
 
     private List<ProviderOptions> Providers => CatalogOpts.CurrentValue.Providers;
     private HashSet<string> myServices = [];
@@ -253,9 +254,13 @@ else
     // keepLoaded: after a sync, keep as many titles as were already loaded ("Load more"), not just the first page.
     private async Task ReloadAsync(bool keepLoaded = false)
     {
+        var id = ++loadId;
         var take = keepLoaded ? Math.Max(items?.Count ?? 0, PageSize) : PageSize;
-        myServices = await Catalog.GetMyServicesAsync(); // may have changed on another device
+        var mine = await Catalog.GetMyServicesAsync(); // may have changed on another device
+        if (id != loadId) return;
+        myServices = mine;
         var result = await Catalog.QueryAsync(BuildQuery(0) with { Take = take + 1 });
+        if (id != loadId) return;
         hasMore = result.Count > take;
         items = result.Take(take).ToList();
         reloadPending = false;
@@ -264,12 +269,14 @@ else
     private async Task LoadMore()
     {
         if (items is null) return;
+        var id = loadId;
         loadingMore = true;
         var result = await Catalog.QueryAsync(BuildQuery(items.Count));
+        loadingMore = false;
+        if (id != loadId) return; // filters changed meanwhile
         hasMore = result.Count > PageSize;
         var known = items.Select(i => i.Id).ToHashSet();
         items.AddRange(result.Take(PageSize).Where(r => known.Add(r.Id)));
-        loadingMore = false;
     }
 
     private async Task SetView(CatalogView v)
@@ -344,7 +351,6 @@ else
     private static string EmptyText(CatalogView v) => v switch
     {
         CatalogView.WhatsNew => "Nothing new for these filters right now.",
-        CatalogView.New => "Nothing new detected yet. New arrivals are recognised from the 2nd sync on – check “What's new” meanwhile.",
         CatalogView.Watchlist => "Your watchlist is empty. Open a title and tap “Watchlist” to add it.",
         CatalogView.Seen => "Nothing marked as seen yet.",
         CatalogView.Unseen => "Nothing left – you have seen it all!",

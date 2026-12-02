@@ -4,5 +4,6 @@
     <Project Path="src/MyWatchlist.UI/MyWatchlist.UI.csproj" />
     <Project Path="src/MyWatchlist/MyWatchlist.csproj" />
     <Project Path="src/MyWatchlist.App/MyWatchlist.App.csproj" />
+    <Project Path="src/MyWatchlist.Tests/MyWatchlist.Tests.csproj" />
   </Folder>
 </Solution>

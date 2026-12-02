@@ -45,19 +45,9 @@ if (https.Enabled)
     });
 }
 
-builder.Services.AddHttpClient(TmdbClient.HttpClientName, c =>
-{
-    c.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-    c.Timeout = TimeSpan.FromSeconds(30);
-});
-builder.Services.AddSingleton<TmdbClient>();
-builder.Services.AddSingleton<SyncStatus>();
-builder.Services.AddSingleton<SeasonService>();
-builder.Services.AddSingleton<CatalogSyncService>();
-builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddMyWatchlistCore();
 builder.Services.AddSingleton<HomeSyncService>();
 builder.Services.AddSingleton<SyncChangeFeed>();
-builder.Services.AddSingleton<TitleSearchService>();
 builder.Services.AddSingleton(new HostInfo
 {
     IsApp = false,

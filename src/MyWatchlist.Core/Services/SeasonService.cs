@@ -77,8 +77,7 @@ public sealed class SeasonService(TmdbClient tmdb, IDbContextFactory<AppDbContex
         }
         await db.SaveChangesAsync(ct);
 
-        return await db.Titles.CountAsync(t => t.MediaType == MediaType.Tv && t.SeenAtUtc != null && t.LatestSeason != null
-            && (t.SeenSeasons != null ? t.LatestSeason > t.SeenSeasons : t.LatestSeasonStartUtc > t.SeenAtUtc), ct);
+        return await db.Titles.CountAsync(TitleRules.HasUnseenNewSeason, ct);
     }
 
     private async Task<List<SeasonInfo>> LoadAsync(int tmdbId, CancellationToken ct)
