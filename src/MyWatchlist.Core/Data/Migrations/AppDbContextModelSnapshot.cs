@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202190611_SharedSettings";
+    public override string LastMigrationId => "20261202192204_SeriesSeasons";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -157,6 +157,12 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("LastAiringSeenAtUtc")
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("LatestSeason")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("LatestSeasonStartUtc")
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("MediaType")
                     .HasColumnType("INTEGER");
 
@@ -195,8 +201,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("ReleaseDate")
                     .HasColumnType("TEXT");
 
+                b.Property<DateTime?>("SeasonsCheckedAtUtc")
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime?>("SeenAtUtc")
                     .HasColumnType("TEXT");
+
+                b.Property<int?>("SeenSeasons")
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("TmdbId")
                     .HasColumnType("INTEGER");

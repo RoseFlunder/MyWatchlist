@@ -52,6 +52,7 @@ builder.Services.AddHttpClient(TmdbClient.HttpClientName, c =>
 });
 builder.Services.AddSingleton<TmdbClient>();
 builder.Services.AddSingleton<SyncStatus>();
+builder.Services.AddSingleton<SeasonService>();
 builder.Services.AddSingleton<CatalogSyncService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<HomeSyncService>();

@@ -46,6 +46,7 @@ public static class MauiProgram
         });
         builder.Services.AddSingleton<TmdbClient>();
         builder.Services.AddSingleton<SyncStatus>();
+        builder.Services.AddSingleton<SeasonService>();
         builder.Services.AddSingleton<CatalogSyncService>();
         builder.Services.AddSingleton<CatalogService>();
         builder.Services.AddSingleton<CatalogSyncScheduler>();

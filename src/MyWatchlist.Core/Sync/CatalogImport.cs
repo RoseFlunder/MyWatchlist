@@ -45,6 +45,11 @@ public static class CatalogImport
                 title.UpdatedAtUtc = now;
                 if (incoming.LastAiringSeenAtUtc is { } airing && (title.LastAiringSeenAtUtc is null || airing > title.LastAiringSeenAtUtc))
                     title.LastAiringSeenAtUtc = airing;
+                if (incoming.LatestSeason is not null) // older servers don't send it
+                {
+                    title.LatestSeason = incoming.LatestSeason;
+                    title.LatestSeasonStartUtc = incoming.LatestSeasonStartUtc;
+                }
 
                 foreach (var a in incoming.Availabilities)
                 {

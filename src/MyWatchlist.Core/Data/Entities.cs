@@ -33,6 +33,13 @@ public class Title
     /// <summary>Last time this series showed up in the "episodes aired recently" feed.</summary>
     public DateTime? LastAiringSeenAtUtc { get; set; }
 
+    // --- seasons (series you have seen; from TMDB, see SeasonService) ---
+    /// <summary>Number of the newest season that has started airing.</summary>
+    public int? LatestSeason { get; set; }
+    /// <summary>When that season started (UTC midnight of its air date).</summary>
+    public DateTime? LatestSeasonStartUtc { get; set; }
+    public DateTime? SeasonsCheckedAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 
@@ -41,6 +48,11 @@ public class Title
     public DateTime? SeenAtUtc { get; set; }
     /// <summary>Your own rating, 1..10. Null = not rated.</summary>
     public int? MyRating { get; set; }
+    /// <summary>
+    /// Series: seen up to this season. Null with <see cref="SeenAtUtc"/> set = every season that had
+    /// started when you marked it seen.
+    /// </summary>
+    public int? SeenSeasons { get; set; }
 
     /// <summary>When watchlist/seen/rating last changed (on whichever device). Newest wins when syncing.</summary>
     public DateTime? PersonalUpdatedAtUtc { get; set; }

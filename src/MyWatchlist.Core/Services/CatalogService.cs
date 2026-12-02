@@ -80,9 +80,23 @@ public sealed class TitleView
     public bool StreamingChecked { get; set; }
 
     /// <summary>The date that makes this title "new": when it was added, else its release date.</summary>
-    public DateOnly? NewnessDate => NewSinceUtc is { } d ? DateOnly.FromDateTime(d) : ReleaseDate;
+    public DateOnly? NewnessDate =>
+        NewSeason is not null && LatestSeasonStartUtc is { } season ? DateOnly.FromDateTime(season)
+        : NewSinceUtc is { } d ? DateOnly.FromDateTime(d) : ReleaseDate;
 
     public bool IsSeen => SeenAtUtc is not null;
+
+    // --- series seasons ---
+    public int? SeenSeasons { get; set; }
+    public int? LatestSeason { get; set; }
+    public DateTime? LatestSeasonStartUtc { get; set; }
+
+    /// <summary>Seen series whose newest season you haven't seen: that season's number.</summary>
+    public int? NewSeason => MediaType == MediaType.Tv && SeenAtUtc is { } seen && LatestSeason is { } latest
+        && (SeenSeasons is { } s ? latest > s : LatestSeasonStartUtc > seen) ? latest : null;
+
+    /// <summary>Seen up to which season (best guess for series marked seen as a whole).</summary>
+    public int? SeenUpToSeason => !IsSeen ? null : SeenSeasons ?? (NewSeason is { } n ? n - 1 : LatestSeason);
     public bool IsNew => Providers.Any(p => p.IsNew);
 }
 
@@ -131,7 +145,11 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         }
         if (q.HideObscure && !anyService)
             titles = titles.Where(t => t.PosterPath != null && (t.VoteCount >= 5 || t.Popularity >= 8));
-        if (q.HideSeen && q.View != CatalogView.Seen)
+        if (q.HideSeen && q.View is CatalogView.WhatsNew or CatalogView.Airing)
+            // Seen series with a season you haven't seen still count as new.
+            titles = titles.Where(t => t.SeenAtUtc == null || (t.MediaType == MediaType.Tv && t.SeenAtUtc != null && t.LatestSeason != null
+                        && (t.SeenSeasons != null ? t.LatestSeason > t.SeenSeasons : t.LatestSeasonStartUtc > t.SeenAtUtc)));
+        else if (q.HideSeen && q.View != CatalogView.Seen)
             titles = titles.Where(t => t.SeenAtUtc == null);
 
         IQueryable<TitleView> Project(IQueryable<Title> source) => source.Select(t => new TitleView
@@ -152,6 +170,9 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             OnWatchlist = t.OnWatchlist,
             SeenAtUtc = t.SeenAtUtc,
             MyRating = t.MyRating,
+            SeenSeasons = t.SeenSeasons,
+            LatestSeason = t.LatestSeason,
+            LatestSeasonStartUtc = t.LatestSeasonStartUtc,
             NewSinceUtc = t.Availabilities
                 .Where(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))
                 .Max(a => (DateTime?)a.FirstSeenAtUtc),
@@ -165,7 +186,10 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         {
             // Mixes two date sources (added-at vs. release date), so the candidate set (a few hundred at most) is sorted in memory.
             var releasedFrom = today.AddDays(-opt.WhatsNewDays);
+            var seasonFrom = now.AddDays(-opt.WhatsNewDays);
             var candidates = await Project(titles.Where(t =>
+                    (t.MediaType == MediaType.Tv && t.SeenAtUtc != null && t.LatestSeason != null
+                        && (t.SeenSeasons != null ? t.LatestSeason > t.SeenSeasons : t.LatestSeasonStartUtc > t.SeenAtUtc) && t.LatestSeasonStartUtc >= seasonFrom) ||
                     t.Availabilities.Any(a => !a.IsBaseline && a.FirstSeenAtUtc >= newCutoff && (keys == null || keys.Contains(a.ProviderKey)))
                     || (t.ReleaseDate != null && t.ReleaseDate <= today && t.ReleaseDate >= releasedFrom)))
                 .ToListAsync(ct);
@@ -279,6 +303,22 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         PersonalDataChanged?.Invoke();
     }
 
+    /// <summary>Series: seen up to <paramref name="seasons"/> (marks it seen if it wasn't). Returns when it counts as seen.</summary>
+    public async Task<DateTime?> SetSeenSeasonsAsync(int titleId, int seasons, CancellationToken ct = default)
+    {
+        if (seasons < 1) throw new ArgumentOutOfRangeException(nameof(seasons));
+        var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await db.Titles.Where(t => t.Id == titleId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.SeenSeasons, seasons)
+                .SetProperty(t => t.SeenAtUtc, t => t.SeenAtUtc ?? now)
+                .SetProperty(t => t.PersonalUpdatedAtUtc, now)
+                .SetProperty(t => t.PersonalSeq, seq), ct);
+        PersonalDataChanged?.Invoke();
+        return await db.Titles.Where(t => t.Id == titleId).Select(t => t.SeenAtUtc).FirstOrDefaultAsync(ct);
+    }
+
     public async Task SetWatchlistAsync(int titleId, bool on, CancellationToken ct = default)
     {
         var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
@@ -301,6 +341,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             await db.Titles.Where(t => t.Id == titleId && t.SeenAtUtc == null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.SeenAtUtc, value)
+                    .SetProperty(t => t.SeenSeasons, (int?)null) // all seasons aired so far
                     .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalSeq, seq), ct);
         else
@@ -308,6 +349,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.SeenAtUtc, (DateTime?)null)
                     .SetProperty(t => t.MyRating, (int?)null)
+                    .SetProperty(t => t.SeenSeasons, (int?)null)
                     .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalSeq, seq), ct);
         PersonalDataChanged?.Invoke();

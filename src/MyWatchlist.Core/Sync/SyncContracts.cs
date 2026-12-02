@@ -68,7 +68,9 @@ public sealed record PersonalChange(
     DateTime? SeenAtUtc,
     int? MyRating,
     DateTime UpdatedAtUtc,
-    TitleSnapshot? Title);
+    TitleSnapshot? Title,
+    /// <summary>Series: seen up to this season (null = all seasons that had started when marked seen).</summary>
+    int? SeenSeasons = null);
 
 /// <summary>GET /api/sync/changes?known=… – the server's change version (long-polled by the app while open).</summary>
 public sealed record SyncChanges(long Version);
@@ -85,7 +87,8 @@ public sealed record PersonalSyncResponse(long Cursor, int Applied, int Ignored,
 
 public sealed record AvailabilityDto(string ProviderKey, DateTime FirstSeenAtUtc, DateTime LastSeenAtUtc, bool IsBaseline);
 
-public sealed record CatalogTitle(TitleSnapshot Title, DateTime? LastAiringSeenAtUtc, List<AvailabilityDto> Availabilities);
+public sealed record CatalogTitle(TitleSnapshot Title, DateTime? LastAiringSeenAtUtc, List<AvailabilityDto> Availabilities,
+    int? LatestSeason = null, DateTime? LatestSeasonStartUtc = null);
 
 public sealed record GenreDto(int Id, MediaType MediaType, string Name);
 

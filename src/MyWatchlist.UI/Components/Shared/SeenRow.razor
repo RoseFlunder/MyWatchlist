@@ -13,6 +13,11 @@
             @(Item.MediaType == MediaType.Movie ? "Movie" : "Series")
             @if (Item.ReleaseDate is { } d) { <text> · @d.Year</text> }
             @if (Item.SeenAtUtc is { } s) { <text> · seen @s.ToLocalTime().ToString("dd MMM yyyy")</text> }
+            @if (Item.LatestSeason is > 1 && Item.SeenUpToSeason is { } upTo)
+            {
+                <text> · S@(upTo == 1 ? "1" : $"1–{upTo}") of @Item.LatestSeason</text>
+            }
+            @if (Item.NewSeason is { } ns) { <span class="badge new inline">S@(ns) NEW</span> }
         </div>
         <div class="seen-rating" role="group" aria-label="Your rating">
             @for (var i = 1; i <= 10; i++)

@@ -319,6 +319,9 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
 .sheet-sub { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: .88rem; }
 .sheet-genres { color: var(--muted); font-size: .85rem; margin-top: 4px; }
 .sheet-providers { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.sheet-seasons { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; font-size: .85rem; }
+.season-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.badge.new.inline { margin-left: 6px; font-size: .7rem; vertical-align: middle; }
 .prov-pill { color: #fff; font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }

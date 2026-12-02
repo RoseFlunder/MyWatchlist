@@ -1,4 +1,4 @@
-<button class="card @(Item.IsSeen ? "seen" : "")" @onclick="OnSelect" aria-label="@Item.Name">
+<button class="card @(Item.IsSeen && Item.NewSeason is null ? "seen" : "")" @onclick="OnSelect" aria-label="@Item.Name">
     <div class="poster">
         @if (Item.PosterPath is not null)
         {
@@ -9,7 +9,8 @@
             <div class="noposter">@Item.Name</div>
         }
         <div class="badges-top">
-            @if (Item.IsNew) { <span class="badge new">NEW</span> }
+            @if (Item.NewSeason is { } season) { <span class="badge new">S@(season) NEW</span> }
+            else if (Item.IsNew) { <span class="badge new">NEW</span> }
             @if (Item.MediaType == MediaType.Tv) { <span class="badge tv">Series</span> }
         </div>
         <div class="badges-bottom">
@@ -28,7 +29,11 @@
     <div class="meta">
         <div class="name">@Item.Name</div>
         <div class="sub">
-            @if (ShowNewness && Item.NewSinceUtc is { } added)
+            @if (ShowNewness && Item.NewSeason is { } ns && Item.LatestSeasonStartUtc is { } started)
+            {
+                <span class="added">S@(ns) · @started.ToString("dd MMM")</span>
+            }
+            else if (ShowNewness && Item.NewSinceUtc is { } added)
             {
                 <span class="added">+ @added.ToLocalTime().ToString("dd MMM")</span>
             }

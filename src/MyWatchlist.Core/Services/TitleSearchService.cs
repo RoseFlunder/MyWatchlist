@@ -254,7 +254,7 @@ public sealed class TitleSearchService(
             .Where(t => ids.Contains(t.TmdbId))
             .Select(t => new
             {
-                t.Id, t.TmdbId, t.MediaType, t.OnWatchlist, t.SeenAtUtc, t.MyRating,
+                t.Id, t.TmdbId, t.MediaType, t.OnWatchlist, t.SeenAtUtc, t.MyRating, t.SeenSeasons, t.LatestSeason, t.LatestSeasonStartUtc,
                 Providers = t.Availabilities.Where(a => a.LastSeenAtUtc >= staleCutoff).Select(a => a.ProviderKey).ToList(),
             })
             .ToListAsync(ct);
@@ -267,6 +267,9 @@ public sealed class TitleSearchService(
             h.OnWatchlist = k.OnWatchlist;
             h.SeenAtUtc = k.SeenAtUtc;
             h.MyRating = k.MyRating;
+            h.SeenSeasons = k.SeenSeasons;
+            h.LatestSeason = k.LatestSeason;
+            h.LatestSeasonStartUtc = k.LatestSeasonStartUtc;
             h.Providers.AddRange(k.Providers.Select(p => new ProviderBadge(p, false)));
         }
     }

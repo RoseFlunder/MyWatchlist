@@ -2,6 +2,7 @@
 @inject CatalogService Catalog
 @inject TmdbClient Tmdb
 @inject TitleSearchService SearchService
+@inject SeasonService Seasons
 
 <BackHandler OnBack="OnClose" />
 <div class="sheet-backdrop" @onclick="OnClose"></div>
@@ -55,6 +56,22 @@
             }
         </div>
 
+        @if (seasons is { Count: > 1 })
+        {
+            var upTo = SeenUpTo;
+            <div class="sheet-seasons">
+                <span class="muted">Seen up to</span>
+                <div class="season-chips" role="group" aria-label="Seen up to season">
+                    @foreach (var season in seasons)
+                    {
+                        var n = season.Number;
+                        <button class="chip small @(n <= upTo ? "active" : "")" title="@($"Season {n} · {season.AirDate:yyyy} · {season.EpisodeCount} episodes")"
+                                @onclick="() => SetSeenUpTo(n)">S@(n)</button>
+                    }
+                </div>
+            </div>
+        }
+
         <div class="actions">
             <button class="action @(Item.IsSeen ? "on" : "")" @onclick="ToggleSeen">
                 <Icon Name="@(Item.IsSeen ? "check" : "seen")" Size="20" />@(Item.IsSeen ? "Seen" : "Mark seen")
@@ -105,16 +122,53 @@
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private TitleView? loadedFor;
+    private List<SeasonInfo>? seasons;
+
+    // Series marked seen as a whole count every season that had started by then.
+    private int SeenUpTo => Item.SeenSeasons ?? (Item.SeenAtUtc is { } at && seasons is not null
+        ? seasons.Count(s => s.AirDate <= DateOnly.FromDateTime(at))
+        : 0);
+
+    // Tap a season: seen up to it. Tap the last seen one again: one season less (none = not seen).
+    private async Task SetSeenUpTo(int season)
+    {
+        var target = season == SeenUpTo ? season - 1 : season;
+        if (target <= 0)
+        {
+            await Catalog.SetSeenAsync(Item.Id, false);
+            Item.SeenAtUtc = null;
+            Item.MyRating = null;
+            Item.SeenSeasons = null;
+        }
+        else
+        {
+            Item.SeenAtUtc = await Catalog.SetSeenSeasonsAsync(Item.Id, target);
+            Item.SeenSeasons = target;
+        }
+        await OnChanged.InvokeAsync();
+    }
 
     // Where it streams: loaded when the sheet opens (search results usually have it already).
     protected override async Task OnParametersSetAsync()
     {
         if (ReferenceEquals(loadedFor, Item)) return;
         loadedFor = Item;
-        if (Item.StreamingChecked) return;
+        seasons = null;
         var item = Item;
-        var info = await SearchService.GetStreamingAsync(item);
-        TitleSearchService.Apply(item, info);
+        var seasonsTask = item.MediaType == MediaType.Tv ? Seasons.GetSeasonsAsync(item.Id, item.TmdbId) : Task.FromResult<List<SeasonInfo>?>(null);
+        if (!item.StreamingChecked)
+        {
+            var info = await SearchService.GetStreamingAsync(item);
+            TitleSearchService.Apply(item, info);
+        }
+        var loaded = await seasonsTask;
+        if (!ReferenceEquals(loadedFor, item)) return;
+        seasons = loaded;
+        if (loaded?.LastOrDefault() is { } latest)
+        {
+            item.LatestSeason = latest.Number;
+            item.LatestSeasonStartUtc = latest.AirDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        }
     }
 
     private string TmdbUrl => $"https://www.themoviedb.org/{(Item.MediaType == MediaType.Movie ? "movie" : "tv")}/{Item.TmdbId}";
@@ -128,6 +182,7 @@
     {
         var seen = !Item.IsSeen;
         Item.SeenAtUtc = await Catalog.SetSeenAsync(Item.Id, seen);
+        Item.SeenSeasons = null; // seen = every season so far
         if (!seen) Item.MyRating = null;
         await OnChanged.InvokeAsync();
     }

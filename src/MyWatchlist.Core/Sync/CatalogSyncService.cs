@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MyWatchlist.Data;
+using MyWatchlist.Services;
 using MyWatchlist.Tmdb;
 
 namespace MyWatchlist.Sync;
@@ -15,6 +16,7 @@ public sealed class CatalogSyncService(
     IDbContextFactory<AppDbContext> dbFactory,
     IOptionsMonitor<CatalogOptions> catalogOptions,
     SyncStatus status,
+    SeasonService seasons,
     ILogger<CatalogSyncService> logger)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -44,6 +46,10 @@ public sealed class CatalogSyncService(
                 ct.ThrowIfCancellationRequested();
                 summary.Add(await SyncProviderAsync(db, provider, ct));
             }
+
+            // Seen series: has a new season started?
+            var newSeasons = await seasons.RefreshSeenSeriesAsync(m => status.Update(message: m), ct);
+            if (newSeasons > 0) summary.Add($"{newSeasons} seen series with a new season");
 
             status.Update(running: false, message: string.Join(" · ", summary), finishedAtUtc: DateTime.UtcNow);
             return true;

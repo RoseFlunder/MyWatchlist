@@ -48,6 +48,10 @@ public sealed class TmdbClient(IHttpClientFactory httpFactory, IOptionsMonitor<T
             ["language"] = Options.Language,
         }, ct);
 
+    /// <summary>Series details – used for its seasons.</summary>
+    public Task<TvDetails> GetTvDetailsAsync(int tmdbId, CancellationToken ct) =>
+        GetAsync<TvDetails>($"tv/{tmdbId}", new Dictionary<string, string> { ["language"] = Options.Language }, ct);
+
     /// <summary>Where a title can be streamed, rented or bought, per country (data by JustWatch).</summary>
     public Task<WatchProvidersResponse> GetWatchProvidersAsync(MediaType type, int tmdbId, CancellationToken ct) =>
         GetAsync<WatchProvidersResponse>($"{(type == MediaType.Movie ? "movie" : "tv")}/{tmdbId}/watch/providers", [], ct);
@@ -147,6 +151,20 @@ public sealed class SearchResponse
     public int TotalPages { get; set; }
     public int TotalResults { get; set; }
     public List<DiscoverItem> Results { get; set; } = [];
+}
+
+public sealed class TvDetails
+{
+    public int NumberOfSeasons { get; set; }
+    public List<TvSeason> Seasons { get; set; } = [];
+}
+
+public sealed class TvSeason
+{
+    public int SeasonNumber { get; set; }
+    /// <summary>Premiere date "yyyy-MM-dd"; null or "" if not announced.</summary>
+    public string? AirDate { get; set; }
+    public int EpisodeCount { get; set; }
 }
 
 public sealed class PersonCreditsResponse

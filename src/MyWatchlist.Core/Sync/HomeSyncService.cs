@@ -95,6 +95,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
                 title.OnWatchlist = c.OnWatchlist;
                 title.SeenAtUtc = c.SeenAtUtc;
                 title.MyRating = c.MyRating;
+                title.SeenSeasons = c.SeenSeasons;
                 title.PersonalUpdatedAtUtc = c.UpdatedAtUtc;
                 title.PersonalSeq = PersonalSeqClock.Next();
                 applied++;
@@ -106,7 +107,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
     }
 
     public static PersonalChange ToPersonalChange(Title t) =>
-        new(t.TmdbId, t.MediaType, t.OnWatchlist, t.SeenAtUtc, t.MyRating, t.PersonalUpdatedAtUtc ?? DateTime.MinValue, TitleSnapshot.From(t));
+        new(t.TmdbId, t.MediaType, t.OnWatchlist, t.SeenAtUtc, t.MyRating, t.PersonalUpdatedAtUtc ?? DateTime.MinValue, TitleSnapshot.From(t), t.SeenSeasons);
 
     /// <summary>Catalog titles (with availability) updated after the cursor, oldest first, in pages.</summary>
     public async Task<CatalogSyncResponse> GetCatalogAsync(DateTime since, int afterId, int take, CancellationToken ct)
@@ -134,7 +135,8 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
             page.Select(t => new CatalogTitle(
                 TitleSnapshot.From(t),
                 t.LastAiringSeenAtUtc,
-                t.Availabilities.Select(a => new AvailabilityDto(a.ProviderKey, a.FirstSeenAtUtc, a.LastSeenAtUtc, a.IsBaseline)).ToList()))
+                t.Availabilities.Select(a => new AvailabilityDto(a.ProviderKey, a.FirstSeenAtUtc, a.LastSeenAtUtc, a.IsBaseline)).ToList(),
+                t.LatestSeason, t.LatestSeasonStartUtc))
                 .ToList(),
             genres,
             last?.UpdatedAtUtc ?? since,
