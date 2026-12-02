@@ -60,7 +60,10 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
         return applied;
     }
 
-    /// <summary>Applies changes with "newest wins". Unknown titles are created from the change's snapshot.</summary>
+    /// <summary>
+    /// Applies changes with "newest wins" for each part (watchlist, seen incl. seasons, rating) on its own,
+    /// so different parts changed on two devices both survive. Unknown titles are created from the change's snapshot.
+    /// </summary>
     public static async Task<(int Applied, int Ignored)> ApplyPersonalChangesAsync(AppDbContext db, IReadOnlyCollection<PersonalChange> changes, CancellationToken ct)
     {
         if (changes.Count == 0) return (0, 0);
@@ -90,13 +93,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
                     titles[c.TmdbId] = title;
                 }
 
-                if (title.PersonalUpdatedAtUtc is { } current && current >= c.UpdatedAtUtc) { ignored++; continue; }
-
-                title.OnWatchlist = c.OnWatchlist;
-                title.SeenAtUtc = c.SeenAtUtc;
-                title.MyRating = c.MyRating;
-                title.SeenSeasons = c.SeenSeasons;
-                title.PersonalUpdatedAtUtc = c.UpdatedAtUtc;
+                if (!Merge(title, c)) { ignored++; continue; }
                 title.PersonalSeq = PersonalSeqClock.Next();
                 applied++;
             }
@@ -106,8 +103,62 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
         return (applied, ignored);
     }
 
+    /// <summary>Takes over every part of the change that is newer than ours. False if nothing was newer.</summary>
+    public static bool Merge(Title title, PersonalChange c)
+    {
+        var fallback = title.PersonalUpdatedAtUtc; // titles from before per-part timestamps
+        bool Newer(DateTime? incoming, DateTime? current)
+        {
+            var theirs = incoming ?? c.UpdatedAtUtc;
+            var ours = current ?? fallback;
+            return ours is null || theirs > ours;
+        }
+
+        var changed = false;
+        if (Newer(c.WatchlistUpdatedAtUtc, title.WatchlistUpdatedAtUtc))
+        {
+            title.OnWatchlist = c.OnWatchlist;
+            title.WatchlistUpdatedAtUtc = c.WatchlistUpdatedAtUtc ?? c.UpdatedAtUtc;
+            changed = true;
+        }
+        if (Newer(c.SeenUpdatedAtUtc, title.SeenUpdatedAtUtc))
+        {
+            title.SeenAtUtc = c.SeenAtUtc;
+            title.SeenSeasons = c.SeenSeasons;
+            title.SeenUpdatedAtUtc = c.SeenUpdatedAtUtc ?? c.UpdatedAtUtc;
+            changed = true;
+        }
+        if (Newer(c.RatingUpdatedAtUtc, title.RatingUpdatedAtUtc))
+        {
+            title.MyRating = c.MyRating;
+            title.RatingUpdatedAtUtc = c.RatingUpdatedAtUtc ?? c.UpdatedAtUtc;
+            changed = true;
+        }
+        if (!changed) return false;
+
+        // A rating means "seen", "unseen" clears the rating: if the merge mixed the two, the newer one decides.
+        if (title is { MyRating: not null, SeenAtUtc: null })
+        {
+            var ratedAt = title.RatingUpdatedAtUtc ?? DateTime.MinValue;
+            if (ratedAt > (title.SeenUpdatedAtUtc ?? DateTime.MinValue))
+            {
+                title.SeenAtUtc = ratedAt;
+                title.SeenUpdatedAtUtc = ratedAt;
+            }
+            else
+            {
+                title.MyRating = null;
+                title.RatingUpdatedAtUtc = title.SeenUpdatedAtUtc;
+            }
+        }
+
+        title.PersonalUpdatedAtUtc = new[] { title.WatchlistUpdatedAtUtc, title.SeenUpdatedAtUtc, title.RatingUpdatedAtUtc, title.PersonalUpdatedAtUtc }.Max();
+        return true;
+    }
+
     public static PersonalChange ToPersonalChange(Title t) =>
-        new(t.TmdbId, t.MediaType, t.OnWatchlist, t.SeenAtUtc, t.MyRating, t.PersonalUpdatedAtUtc ?? DateTime.MinValue, TitleSnapshot.From(t), t.SeenSeasons);
+        new(t.TmdbId, t.MediaType, t.OnWatchlist, t.SeenAtUtc, t.MyRating, t.PersonalUpdatedAtUtc ?? DateTime.MinValue, TitleSnapshot.From(t), t.SeenSeasons,
+            t.WatchlistUpdatedAtUtc ?? t.PersonalUpdatedAtUtc, t.SeenUpdatedAtUtc ?? t.PersonalUpdatedAtUtc, t.RatingUpdatedAtUtc ?? t.PersonalUpdatedAtUtc);
 
     /// <summary>Catalog titles (with availability) updated after the cursor, oldest first, in pages.</summary>
     public async Task<CatalogSyncResponse> GetCatalogAsync(DateTime since, int afterId, int take, CancellationToken ct)

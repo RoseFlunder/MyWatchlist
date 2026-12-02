@@ -57,6 +57,13 @@ public class Title
     /// <summary>When watchlist/seen/rating last changed (on whichever device). Newest wins when syncing.</summary>
     public DateTime? PersonalUpdatedAtUtc { get; set; }
 
+    // When each part of the personal data last changed, so two devices changing different parts
+    // (one rates, the other adds to the watchlist) both keep their change. Null = use PersonalUpdatedAtUtc.
+    public DateTime? WatchlistUpdatedAtUtc { get; set; }
+    /// <summary>For <see cref="SeenAtUtc"/> and <see cref="SeenSeasons"/>.</summary>
+    public DateTime? SeenUpdatedAtUtc { get; set; }
+    public DateTime? RatingUpdatedAtUtc { get; set; }
+
     /// <summary>
     /// Change marker for syncing personal data: set (UTC ticks) whenever the personal data changes in this database.
     /// Clients ask the server for "everything with PersonalSeq greater than my cursor".

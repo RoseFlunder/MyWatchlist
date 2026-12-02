@@ -36,6 +36,78 @@ public sealed class PersonalSyncTests : IDisposable
         Assert.True(after.PersonalSeq > 0);
     }
 
+    private static readonly DateTime T0 = new(2026, 6, 1), T1 = new(2026, 6, 2), T2 = new(2026, 6, 3), T3 = new(2026, 6, 4);
+
+    /// <summary>A seen title rated 6, everything last changed at <see cref="T0"/>.</summary>
+    private Title SeenAndRated() => _db.Add("Arrival", setup: x =>
+    {
+        x.SeenAtUtc = T0; x.MyRating = 6;
+        x.PersonalUpdatedAtUtc = x.WatchlistUpdatedAtUtc = x.SeenUpdatedAtUtc = x.RatingUpdatedAtUtc = T0;
+    });
+
+    /// <summary>What a device sends: all current values, each part with its own timestamp.</summary>
+    private static PersonalChange Sent(Title t, bool watchlist, DateTime watchlistAt, DateTime? seen, DateTime seenAt, int? rating, DateTime ratingAt) =>
+        new(t.TmdbId, t.MediaType, watchlist, seen, rating, new[] { watchlistAt, seenAt, ratingAt }.Max(), null, null, watchlistAt, seenAt, ratingAt);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Different_parts_changed_on_two_devices_both_survive(bool otherOrder)
+    {
+        var t = SeenAndRated();
+        var rated9 = Sent(t, false, T0, T0, T0, 9, T2);     // phone A re-rates
+        var watchlisted = Sent(t, true, T3, T0, T0, 6, T0); // phone B (not synced yet) adds it to the watchlist
+
+        if (otherOrder) { await ApplyAsync(watchlisted); await ApplyAsync(rated9); }
+        else { await ApplyAsync(rated9); await ApplyAsync(watchlisted); }
+
+        var after = _db.Get(t.Id);
+        Assert.Equal(9, after.MyRating);
+        Assert.True(after.OnWatchlist);
+        Assert.Equal(T3, after.PersonalUpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task Rating_newer_than_unseen_marks_it_seen_again()
+    {
+        var t = SeenAndRated();
+        await ApplyAsync(Sent(t, false, T0, null, T2, null, T2)); // phone B: unseen (clears the rating)
+        await ApplyAsync(Sent(t, false, T0, T0, T0, 8, T3));      // phone A, later: rates 8
+
+        var after = _db.Get(t.Id);
+        Assert.Equal(8, after.MyRating);
+        Assert.Equal(T3, after.SeenAtUtc);
+    }
+
+    [Fact]
+    public async Task Unseen_newer_than_rating_clears_it()
+    {
+        var t = SeenAndRated();
+        await ApplyAsync(Sent(t, false, T0, T0, T0, 9, T2)); // re-rated 9
+        await ApplyAsync(Sent(t, false, T0, null, T3, 6, T1)); // later unseen; its (older) rating part loses
+
+        var after = _db.Get(t.Id);
+        Assert.Null(after.SeenAtUtc);
+        Assert.Null(after.MyRating);
+    }
+
+    [Fact]
+    public async Task Local_changes_stamp_only_their_part()
+    {
+        var t = SeenAndRated();
+        var catalog = TestCatalog.Service(_db);
+
+        await catalog.SetWatchlistAsync(t.Id, true);
+        var afterWatchlist = _db.Get(t.Id);
+        Assert.True(afterWatchlist.WatchlistUpdatedAtUtc > T0);
+        Assert.Equal((T0, T0), (afterWatchlist.SeenUpdatedAtUtc!.Value, afterWatchlist.RatingUpdatedAtUtc!.Value));
+
+        await catalog.SetRatingAsync(t.Id, 7); // already seen: only the rating part changes
+        var afterRating = _db.Get(t.Id);
+        Assert.True(afterRating.RatingUpdatedAtUtc > T0);
+        Assert.Equal(T0, afterRating.SeenUpdatedAtUtc);
+    }
+
     [Fact]
     public async Task Unknown_title_is_created_from_its_snapshot_and_ignored_without_one()
     {

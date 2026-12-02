@@ -259,7 +259,8 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         return await q.Select(g => g.Name).Distinct().OrderBy(n => n).ToListAsync(ct);
     }
 
-    // Every personal change stamps PersonalUpdatedAtUtc (for "newest wins") and PersonalSeq (for "what changed since").
+    // Every personal change stamps the changed field group (watchlist / seen / rating, for "newest wins" per part),
+    // PersonalUpdatedAtUtc (latest of them) and PersonalSeq (for "what changed since").
 
     /// <summary>Raised after watchlist / seen / rating or a shared setting changed (the app uses it to push changes home soon).</summary>
     public event Action? PersonalDataChanged;
@@ -308,6 +309,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.SeenSeasons, seasons)
                 .SetProperty(t => t.SeenAtUtc, t => t.SeenAtUtc ?? now)
+                .SetProperty(t => t.SeenUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
         PersonalDataChanged?.Invoke();
@@ -321,6 +323,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         await db.Titles.Where(t => t.Id == titleId)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.OnWatchlist, on)
+                .SetProperty(t => t.WatchlistUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
         PersonalDataChanged?.Invoke();
@@ -337,6 +340,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.SeenAtUtc, value)
                     .SetProperty(t => t.SeenSeasons, (int?)null) // all seasons aired so far
+                    .SetProperty(t => t.SeenUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalSeq, seq), ct);
         else
@@ -345,6 +349,8 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                     .SetProperty(t => t.SeenAtUtc, (DateTime?)null)
                     .SetProperty(t => t.MyRating, (int?)null)
                     .SetProperty(t => t.SeenSeasons, (int?)null)
+                    .SetProperty(t => t.SeenUpdatedAtUtc, now)
+                    .SetProperty(t => t.RatingUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalSeq, seq), ct);
         PersonalDataChanged?.Invoke();
@@ -361,6 +367,8 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.MyRating, rating)
                 .SetProperty(t => t.SeenAtUtc, t => rating != null && t.SeenAtUtc == null ? now : t.SeenAtUtc)
+                .SetProperty(t => t.SeenUpdatedAtUtc, t => rating != null && t.SeenAtUtc == null ? now : t.SeenUpdatedAtUtc)
+                .SetProperty(t => t.RatingUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
         PersonalDataChanged?.Invoke();

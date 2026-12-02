@@ -16,11 +16,12 @@ public static class SyncJson
 /// <summary>
 /// Version of the sync data format. Bump it when a synced field is added that an older app or server
 /// would reset (by syncing the title back without it). App and server only sync on the same version.
-/// 1 = first version, 2 = shared settings ("My services") and seen seasons.
+/// 1 = first version, 2 = shared settings ("My services") and seen seasons,
+/// 3 = per-part timestamps in <see cref="PersonalChange"/> (watchlist / seen / rating merge separately).
 /// </summary>
 public static class SyncProtocol
 {
-    public const int Version = 2;
+    public const int Version = 3;
     /// <summary>Request header with the app's version; the server refuses personal sync from older apps.</summary>
     public const string Header = "X-Sync-Protocol";
 }
@@ -84,7 +85,11 @@ public sealed record PersonalChange(
     DateTime UpdatedAtUtc,
     TitleSnapshot? Title,
     /// <summary>Series: seen up to this season (null = all seasons that had started when marked seen).</summary>
-    int? SeenSeasons = null);
+    int? SeenSeasons = null,
+    // When each part changed; null = UpdatedAtUtc. Each part is merged on its own ("newest wins").
+    DateTime? WatchlistUpdatedAtUtc = null,
+    DateTime? SeenUpdatedAtUtc = null,
+    DateTime? RatingUpdatedAtUtc = null);
 
 /// <summary>GET /api/sync/changes?known=… – the server's change version (long-polled by the app while open).</summary>
 public sealed record SyncChanges(long Version);
