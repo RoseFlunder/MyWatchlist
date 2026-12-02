@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MyWatchlist.Tests;
 
-/// <summary>Taking over the server's catalog on the phone, and the long-poll change feed.</summary>
+/// <summary>Taking over the server's catalog on the phone, and the change announcements (incl. the long poll).</summary>
 public sealed class CatalogImportAndFeedTests : IDisposable
 {
     private readonly TestDb _db = new();
@@ -58,17 +58,33 @@ public sealed class CatalogImportAndFeedTests : IDisposable
     }
 
     [Fact]
-    public async Task Change_feed_answers_at_once_on_a_new_version_and_waits_otherwise()
+    public async Task Long_poll_answers_at_once_on_a_new_version_and_waits_otherwise()
     {
-        var feed = new SyncChangeFeed();
+        var changes = new DataChanges();
 
-        Assert.Equal(0, await feed.WaitAsync(-1, TimeSpan.FromSeconds(5), default)); // unknown version: immediately
+        Assert.Equal(0, await changes.WaitAsync(-1, TimeSpan.FromSeconds(5), default)); // unknown version: immediately
 
-        var waiting = feed.WaitAsync(0, TimeSpan.FromSeconds(5), default);
+        var waiting = changes.WaitAsync(0, TimeSpan.FromSeconds(5), default);
         Assert.False(waiting.IsCompleted);
-        feed.Bump();
+        changes.Notify(DataChangeKind.Catalog, byUser: false);
         Assert.Equal(1, await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
 
-        Assert.Equal(1, await feed.WaitAsync(1, TimeSpan.FromMilliseconds(50), default)); // nothing new: after the timeout
+        Assert.Equal(1, await changes.WaitAsync(1, TimeSpan.FromMilliseconds(50), default)); // nothing new: after the timeout
+    }
+
+    [Fact]
+    public async Task Own_edits_are_announced_as_made_by_the_user()
+    {
+        using var db = new TestDb();
+        var t = db.Add("Past Lives");
+        var changes = new DataChanges();
+        var announced = new List<DataChange>();
+        changes.Changed += announced.Add;
+        var catalog = TestCatalog.Service(db, changes);
+
+        await catalog.SetWatchlistAsync(t.Id, true);
+        await catalog.SetMyServicesAsync(["netflix"]);
+
+        Assert.Equal([new DataChange(DataChangeKind.Personal, true), new DataChange(DataChangeKind.Personal, true)], announced);
     }
 }

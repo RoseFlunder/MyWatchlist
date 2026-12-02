@@ -20,6 +20,7 @@ public static class CoreServices
         });
         services.AddSingleton<TmdbClient>();
         services.AddSingleton<SyncStatus>();
+        services.AddSingleton<DataChanges>();
         services.AddSingleton<CatalogService>();
         services.AddSingleton<TitleSearchService>();
         services.AddSingleton<SeasonService>();

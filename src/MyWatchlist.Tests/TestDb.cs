@@ -91,5 +91,6 @@ public static class TestCatalog
         ],
     };
 
-    public static CatalogService Service(TestDb db) => new(db, new FixedOptions<CatalogOptions>(Options()));
+    public static CatalogService Service(TestDb db, DataChanges? changes = null) =>
+        new(db, new FixedOptions<CatalogOptions>(Options()), changes ?? new DataChanges());
 }

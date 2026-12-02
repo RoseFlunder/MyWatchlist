@@ -3,6 +3,7 @@
 @inject CatalogService Catalog
 @inject CatalogSyncService SyncService
 @inject SyncStatus Sync
+@inject DataChanges Changes
 @inject TmdbClient Tmdb
 @inject IOptionsMonitor<CatalogOptions> CatalogOpts
 @inject HostInfo Host
@@ -102,6 +103,7 @@
     protected override async Task OnInitializedAsync()
     {
         Sync.Changed += OnSyncChanged;
+        Changes.Changed += OnDataChanged;
         await LoadAsync();
     }
 
@@ -125,7 +127,17 @@
 
     private void OnSyncChanged() => InvokeAsync(async () => { if (!Sync.IsRunning) await LoadAsync(); StateHasChanged(); });
 
+    // Counters, and "Your services" changed on another device.
+    private void OnDataChanged(DataChange change)
+    {
+        if (!change.ByUser) _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    }
+
     private string ProviderName(string key) => CatalogOpts.CurrentValue.Providers.FirstOrDefault(p => p.Key == key)?.Name ?? key;
 
-    public void Dispose() => Sync.Changed -= OnSyncChanged;
+    public void Dispose()
+    {
+        Sync.Changed -= OnSyncChanged;
+        Changes.Changed -= OnDataChanged;
+    }
 }

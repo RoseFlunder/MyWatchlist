@@ -4,6 +4,7 @@
 @inject IOptionsMonitor<CatalogOptions> CatalogOpts
 @inject TmdbClient Tmdb
 @inject SyncStatus Sync
+@inject DataChanges Changes
 @inject HostInfo Host
 @inject IJSRuntime JS
 @implements IDisposable
@@ -184,7 +185,6 @@ else
     private TitleView? selected;
     private List<string> genres = [];
     private Dictionary<(int, MediaType), string> genreLookup = [];
-    private int dataVersion;
     private bool reloadPending;
     private int loadId; // filters tapped quickly: only the newest query's result is shown
 
@@ -207,8 +207,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        dataVersion = Sync.DataVersion;
         Sync.Changed += OnSyncChanged;
+        Changes.Changed += OnDataChanged;
         genreLookup = await Catalog.GetGenresAsync();
         genres = await Catalog.GetGenreNamesAsync(TypeFilter);
     }
@@ -331,22 +331,32 @@ else
     // items that no longer fit the view drop out on the next reload.
     private void OnItemChanged() { }
 
-    // A sync changed data (new titles, or watchlist / seen / ratings from another device): reload the list.
-    // While a title sheet is open the list stays as it is and reloads when the sheet closes.
-    private void OnSyncChanged() => InvokeAsync(async () =>
+    // Sync running / done: the empty list's "sync in progress" note.
+    private void OnSyncChanged() => InvokeAsync(StateHasChanged);
+
+    // Data came in by a sync (new titles, or watchlist / seen / ratings from another device): reload the list.
+    // Your own edits are on screen already, and while a title sheet is open the list waits until it closes.
+    private void OnDataChanged(DataChange change)
     {
-        if (Sync.DataVersion != dataVersion)
+        if (change.ByUser) return;
+        _ = InvokeAsync(async () =>
         {
-            dataVersion = Sync.DataVersion;
             if (selected is not null) reloadPending = true;
             else await ReloadAsync(keepLoaded: true);
-            genreLookup = await Catalog.GetGenresAsync();
-            genres = await Catalog.GetGenreNamesAsync(TypeFilter);
-        }
-        StateHasChanged();
-    });
+            if (change.Kind == DataChangeKind.Catalog)
+            {
+                genreLookup = await Catalog.GetGenresAsync();
+                genres = await Catalog.GetGenreNamesAsync(TypeFilter);
+            }
+            StateHasChanged();
+        });
+    }
 
-    public void Dispose() => Sync.Changed -= OnSyncChanged;
+    public void Dispose()
+    {
+        Sync.Changed -= OnSyncChanged;
+        Changes.Changed -= OnDataChanged;
+    }
 
     private static string EmptyText(CatalogView v) => v switch
     {

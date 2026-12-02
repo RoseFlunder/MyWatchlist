@@ -7,7 +7,7 @@ namespace MyWatchlist.Sync;
 /// Merges personal data (watchlist / seen / rating) between devices and exports the catalog.
 /// Runs on the home server; the merge logic is shared with the app (same "newest change wins" rule).
 /// </summary>
-public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, SyncStatus status, ILogger<HomeSyncService> logger)
+public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, DataChanges dataChanges, ILogger<HomeSyncService> logger)
 {
     // Changes committed slightly after the cursor was taken would otherwise be missed;
     // re-sending a few seconds of changes is harmless because applying them is idempotent.
@@ -20,7 +20,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, S
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var (applied, ignored) = await ApplyPersonalChangesAsync(db, request.Changes, ct);
         applied += await ApplySettingChangesAsync(db, request.Settings ?? [], ct);
-        if (applied > 0) status.NotifyDataChanged(); // open web pages show the phone's changes
+        if (applied > 0) dataChanges.Notify(DataChangeKind.Personal, byUser: false); // open pages and the other phone see it
 
         var since = request.Since;
         var changes = await db.Titles.AsNoTracking()

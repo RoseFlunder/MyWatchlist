@@ -100,7 +100,7 @@ public sealed class TitleView
 }
 
 public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IOptionsMonitor<CatalogOptions> options,
-    ILogger<CatalogService>? logger = null)
+    DataChanges changes, ILogger<CatalogService>? logger = null)
 {
     /// <summary>List queries slower than this are logged (to spot slow phones).</summary>
     private static readonly TimeSpan SlowQuery = TimeSpan.FromMilliseconds(250);
@@ -281,9 +281,6 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
     // Every personal change stamps the changed field group (watchlist / seen / rating, for "newest wins" per part),
     // PersonalUpdatedAtUtc (latest of them) and PersonalSeq (for "what changed since").
 
-    /// <summary>Raised after watchlist / seen / rating or a shared setting changed (the app uses it to push changes home soon).</summary>
-    public event Action? PersonalDataChanged;
-
     public const string MyServicesSetting = "my-services";
 
     /// <summary>
@@ -317,7 +314,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
         setting.UpdatedAtUtc = DateTime.UtcNow;
         setting.Seq = PersonalSeqClock.Next();
         await db.SaveChangesAsync(ct);
-        PersonalDataChanged?.Invoke();
+        changes.Notify(DataChangeKind.Personal, byUser: true);
     }
 
     /// <summary>Series: seen up to <paramref name="seasons"/> (marks it seen if it wasn't). Returns when it counts as seen.</summary>
@@ -334,7 +331,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .SetProperty(t => t.SeenUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
-        PersonalDataChanged?.Invoke();
+        changes.Notify(DataChangeKind.Personal, byUser: true);
         return await db.Titles.Where(t => t.Id == titleId).Select(t => t.SeenAtUtc).FirstOrDefaultAsync(ct);
     }
 
@@ -349,7 +346,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .SetProperty(t => t.WatchlistUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
-        PersonalDataChanged?.Invoke();
+        changes.Notify(DataChangeKind.Personal, byUser: true);
     }
 
     /// <summary>Marks a title seen (now) or unseen. Unseen also clears your rating.</summary>
@@ -377,7 +374,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                     .SetProperty(t => t.RatingUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                     .SetProperty(t => t.PersonalSeq, seq), ct);
-        PersonalDataChanged?.Invoke();
+        changes.Notify(DataChangeKind.Personal, byUser: true);
         return value;
     }
 
@@ -396,7 +393,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
                 .SetProperty(t => t.RatingUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalUpdatedAtUtc, now)
                 .SetProperty(t => t.PersonalSeq, seq), ct);
-        PersonalDataChanged?.Invoke();
+        changes.Notify(DataChangeKind.Personal, byUser: true);
     }
 
     public async Task<List<SyncRun>> GetRecentSyncRunsAsync(int take = 20, CancellationToken ct = default)

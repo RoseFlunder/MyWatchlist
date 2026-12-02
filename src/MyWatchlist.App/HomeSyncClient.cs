@@ -34,8 +34,7 @@ public sealed class HomeSyncClient(
     IHttpClientFactory httpFactory,
     IDbContextFactory<AppDbContext> dbFactory,
     AppSettings settings,
-    CatalogService catalog,
-    SyncStatus catalogStatus,
+    DataChanges changes,
     ILogger<HomeSyncClient> logger)
 {
     public const string HttpClientName = "home";
@@ -71,7 +70,11 @@ public sealed class HomeSyncClient(
     /// <summary>Hook up the automatic triggers (own changes, Wi-Fi changes).</summary>
     public void Start()
     {
-        catalog.PersonalDataChanged += () => SyncSoon(TimeSpan.FromSeconds(2), personalOnly: true);
+        // Own edits go home soon (changes that came in by a sync don't need to go back).
+        changes.Changed += c =>
+        {
+            if (c is { Kind: DataChangeKind.Personal, ByUser: true }) SyncSoon(TimeSpan.FromSeconds(2), personalOnly: true);
+        };
         Connectivity.Current.ConnectivityChanged += (_, e) =>
         {
             if (e.NetworkAccess == NetworkAccess.Internet && e.ConnectionProfiles.Contains(ConnectionProfile.WiFi))
@@ -241,9 +244,9 @@ public sealed class HomeSyncClient(
 
             settings.LastHomeSyncUtc = DateTime.UtcNow;
 
-            // Let the lists and Status counters refresh (they listen to the catalog sync status).
-            if (received > 0 || catalogTitles > 0)
-                catalogStatus.NotifyDataChanged();
+            // Let the lists and the Status page show what came in.
+            if (received > 0) changes.Notify(DataChangeKind.Personal, byUser: false);
+            if (catalogTitles > 0) changes.Notify(DataChangeKind.Catalog, byUser: false);
 
             var summary = $"Synced with {info.Server}: {sent} sent, {received} received" + (personalOnly ? "." : $", {catalogTitles} catalog updates.");
             State.Set(running: false, message: summary);

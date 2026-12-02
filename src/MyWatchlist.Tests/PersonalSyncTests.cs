@@ -145,8 +145,10 @@ public sealed class PersonalSyncTests : IDisposable
     [Fact]
     public async Task Server_returns_changes_after_the_cursor_and_signals_the_change()
     {
-        var status = new SyncStatus();
-        var service = new HomeSyncService(_db, status, NullLogger<HomeSyncService>.Instance);
+        var changes = new DataChanges();
+        DataChange? announced = null;
+        changes.Changed += c => announced = c;
+        var service = new HomeSyncService(_db, changes, NullLogger<HomeSyncService>.Instance);
         var before = _db.Add("Before", setup: x => { x.OnWatchlist = true; x.PersonalUpdatedAtUtc = DateTime.UtcNow; x.PersonalSeq = 100; });
         var after = _db.Add("After", setup: x => { x.OnWatchlist = true; x.PersonalUpdatedAtUtc = DateTime.UtcNow; x.PersonalSeq = 300; });
         var incoming = _db.Add("Incoming");
@@ -159,7 +161,8 @@ public sealed class PersonalSyncTests : IDisposable
         Assert.Contains(res.Changes, c => c.TmdbId == incoming.TmdbId); // now changed on the server, too
         Assert.DoesNotContain(res.Changes, c => c.TmdbId == before.TmdbId);
         Assert.Contains(res.Settings!, s => s is { Key: CatalogService.MyServicesSetting, Value: "prime" });
-        Assert.Equal(1, status.DataVersion);
+        Assert.Equal(1, changes.Version);
+        Assert.Equal(new DataChange(DataChangeKind.Personal, ByUser: false), announced);
     }
 
     [Fact]

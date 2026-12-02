@@ -16,6 +16,7 @@ public sealed class CatalogSyncService(
     IDbContextFactory<AppDbContext> dbFactory,
     IOptionsMonitor<CatalogOptions> catalogOptions,
     SyncStatus status,
+    DataChanges changes,
     SeasonService seasons,
     ILogger<CatalogSyncService> logger)
 {
@@ -52,6 +53,7 @@ public sealed class CatalogSyncService(
             if (newSeasons > 0) summary.Add($"{newSeasons} seen series with a new season");
 
             status.Update(running: false, message: string.Join(" · ", summary), finishedAtUtc: DateTime.UtcNow);
+            changes.Notify(DataChangeKind.Catalog, byUser: false);
             return true;
         }
         catch (OperationCanceledException)
