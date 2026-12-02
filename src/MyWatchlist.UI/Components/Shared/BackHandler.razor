@@ -1,0 +1,32 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* While rendered, the phone's system back button calls OnBack instead of leaving the screen
+   (Android app, see mwHandleBack in app.js). The most recently shown one goes first. *@
+
+@code {
+    [Parameter, EditorRequired] public EventCallback OnBack { get; set; }
+
+    private DotNetObjectReference<BackHandler>? selfRef;
+    private readonly string id = Guid.NewGuid().ToString("N");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        selfRef = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("mwSheets.open", id, selfRef); }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public Task CloseFromBack() => InvokeAsync(() => OnBack.InvokeAsync());
+
+    public async ValueTask DisposeAsync()
+    {
+        if (selfRef is null) return;
+        try { await JS.InvokeVoidAsync("mwSheets.close", id); }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+        selfRef.Dispose();
+    }
+}

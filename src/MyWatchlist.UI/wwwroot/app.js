@@ -16,3 +16,26 @@ window.mwScrollTop = () => document.getElementById('app-scroll')?.scrollTo(0, 0)
     window.addEventListener('orientationchange', () => setTimeout(setH, 300));
     window.visualViewport?.addEventListener('resize', setH);
 })();
+
+// Open back handlers (detail sheets, sub-views; topmost last – Shared/BackHandler.razor), so the
+// phone's back button can close them before leaving the screen.
+window.mwSheets = (function () {
+    const stack = [];
+    return {
+        open: (id, ref) => { stack.push({ id, ref }); },
+        close: id => {
+            const i = stack.findIndex(s => s.id === id);
+            if (i >= 0) stack.splice(i, 1);
+        },
+        // Closes the topmost sheet; false when none is open.
+        closeTop: () => {
+            const top = stack.pop();
+            if (!top) return false;
+            top.ref.invokeMethodAsync('CloseFromBack').catch(() => { });
+            return true;
+        },
+    };
+})();
+
+// Called by the Android app on the system back button. Returns true when it handled it.
+window.mwHandleBack = () => window.mwSheets.closeTop();

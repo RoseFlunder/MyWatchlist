@@ -3,6 +3,7 @@
 @inject TmdbClient Tmdb
 @inject TitleSearchService SearchService
 
+<BackHandler OnBack="OnClose" />
 <div class="sheet-backdrop" @onclick="OnClose"></div>
 <div class="sheet" role="dialog" aria-modal="true">
     <div class="sheet-handle" @onclick="OnClose"></div>
