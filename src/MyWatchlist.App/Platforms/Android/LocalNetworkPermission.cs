@@ -10,6 +10,11 @@ public sealed class LocalNetworkPermission : Permissions.BasePlatformPermission
 
     public override (string androidPermission, bool isRuntime)[] RequiredPermissions => [(Name, true)];
 
+    /// <summary>True if the home network may be used – without asking.</summary>
+    public static async Task<bool> IsGrantedAsync() =>
+        !OperatingSystem.IsAndroidVersionAtLeast(37)
+        || await MainThread.InvokeOnMainThreadAsync(() => Permissions.CheckStatusAsync<LocalNetworkPermission>()) == PermissionStatus.Granted;
+
     /// <summary>True if the home network may be used – asks the user once if needed.</summary>
     public static async Task<bool> EnsureAsync()
     {

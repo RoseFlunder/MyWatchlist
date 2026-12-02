@@ -57,13 +57,20 @@ public sealed class HomeSyncClient(
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Timer? _debounce;
+    private volatile bool _syncAgain;
+    private CancellationTokenSource? _watchCts;
+
+    // Long poll of the server's change version (GET api/sync/changes), while the app is open.
+    private static readonly TimeSpan WatchRequestTimeout = TimeSpan.FromSeconds(55); // server answers after 45 s
+    private static readonly TimeSpan WatchRetryMin = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan WatchRetryMax = TimeSpan.FromMinutes(5);
 
     public HomeSyncState State { get; } = new();
 
     /// <summary>Hook up the automatic triggers (own changes, Wi-Fi changes).</summary>
     public void Start()
     {
-        catalog.PersonalDataChanged += () => SyncSoon(TimeSpan.FromSeconds(3), personalOnly: true);
+        catalog.PersonalDataChanged += () => SyncSoon(TimeSpan.FromSeconds(2), personalOnly: true);
         Connectivity.Current.ConnectivityChanged += (_, e) =>
         {
             if (e.NetworkAccess == NetworkAccess.Internet && e.ConnectionProfiles.Contains(ConnectionProfile.WiFi))
@@ -76,6 +83,72 @@ public sealed class HomeSyncClient(
     {
         if (settings.LastHomeSyncUtc is { } last && DateTime.UtcNow - last < MinInterval) return;
         SyncSoon(TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// While the app is in the foreground: wait for changes on the home server (long poll) and sync
+    /// as soon as there are some – e.g. the other phone just added something to the watchlist.
+    /// </summary>
+    public void StartWatching()
+    {
+        if (_watchCts is not null) return;
+        _watchCts = new CancellationTokenSource();
+        var ct = _watchCts.Token;
+        _ = Task.Run(() => WatchAsync(ct));
+    }
+
+    public void StopWatching()
+    {
+        _watchCts?.Cancel();
+        _watchCts?.Dispose();
+        _watchCts = null;
+    }
+
+    private async Task WatchAsync(CancellationToken ct)
+    {
+        long? known = null;
+        var failures = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var serverUrl = settings.ServerUrl;
+                if (string.IsNullOrEmpty(serverUrl) || !await LocalNetworkPermission.IsGrantedAsync())
+                {
+                    await Task.Delay(TimeSpan.FromMinutes(1), ct);
+                    continue;
+                }
+
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(WatchRequestTimeout);
+                using var req = CreateRequest(HttpMethod.Get, serverUrl, settings.SyncToken, $"api/sync/changes?known={known ?? -1}");
+                using var res = await Http.SendAsync(req, cts.Token);
+                res.EnsureSuccessStatusCode();
+                var version = (await res.Content.ReadFromJsonAsync<SyncChanges>(SyncJson.Options, cts.Token))!.Version;
+
+                // The first answer only tells the current version; after that a new one means "something changed".
+                if (known is not null && version != known)
+                {
+                    logger.LogInformation("Home server has changes, syncing");
+                    SyncSoon(TimeSpan.Zero, personalOnly: true);
+                }
+                known = version;
+                failures = 0;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                // Not at home, server down or too old for this endpoint: try again later, less often each time.
+                failures++;
+                var wait = TimeSpan.FromTicks(Math.Min(WatchRetryMax.Ticks, WatchRetryMin.Ticks << Math.Min(failures - 1, 5)));
+                logger.LogDebug("Watching home server failed ({Message}), retry in {Wait}", Describe(ex), wait);
+                try { await Task.Delay(wait, ct); }
+                catch (OperationCanceledException) { break; }
+            }
+        }
     }
 
     public void SyncSoon(TimeSpan delay, bool personalOnly = false)
@@ -109,7 +182,12 @@ public sealed class HomeSyncClient(
             State.Set(message: "No home server set up (Settings).");
             return false;
         }
-        if (!await _gate.WaitAsync(0, ct)) return false;
+        if (!await _gate.WaitAsync(0, ct))
+        {
+            // A sync is running already: run another one afterwards, so changes that came in meanwhile aren't missed.
+            _syncAgain = true;
+            return false;
+        }
 
         try
         {
@@ -171,6 +249,11 @@ public sealed class HomeSyncClient(
         finally
         {
             _gate.Release();
+            if (_syncAgain)
+            {
+                _syncAgain = false;
+                SyncSoon(TimeSpan.FromSeconds(1), personalOnly: true);
+            }
         }
     }
 

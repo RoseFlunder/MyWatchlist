@@ -55,6 +55,7 @@ builder.Services.AddSingleton<SyncStatus>();
 builder.Services.AddSingleton<CatalogSyncService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<HomeSyncService>();
+builder.Services.AddSingleton<SyncChangeFeed>();
 builder.Services.AddSingleton<TitleSearchService>();
 builder.Services.AddSingleton(new HostInfo
 {
@@ -109,5 +110,17 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(Routes).Assembly); // pages from MyWatchlist.UI
 
 app.MapSyncApi();
+
+// Wake the phones' long polls on any data change: edits on the website, a phone's sync, catalog syncs.
+{
+    var feed = app.Services.GetRequiredService<SyncChangeFeed>();
+    var status = app.Services.GetRequiredService<SyncStatus>();
+    var dataVersion = status.DataVersion;
+    status.Changed += () =>
+    {
+        if (Interlocked.Exchange(ref dataVersion, status.DataVersion) != status.DataVersion) feed.Bump();
+    };
+    app.Services.GetRequiredService<CatalogService>().PersonalDataChanged += feed.Bump;
+}
 
 app.Run();

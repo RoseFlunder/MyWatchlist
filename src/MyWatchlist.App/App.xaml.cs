@@ -19,12 +19,15 @@ public partial class App : Application
         // On start and whenever the app comes back: sync with home (if reachable), refresh from TMDB if due.
         window.Created += (_, _) => OnForeground();
         window.Resumed += (_, _) => OnForeground();
+        window.Stopped += (_, _) => _homeSync.StopWatching(); // in the background: no open connection
+        window.Destroying += (_, _) => _homeSync.StopWatching();
         return window;
     }
 
     private void OnForeground()
     {
         _homeSync.SyncIfDue();
+        _homeSync.StartWatching();
         _scheduler.RunIfDue();
     }
 }

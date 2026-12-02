@@ -70,6 +70,9 @@ public sealed record PersonalChange(
     DateTime UpdatedAtUtc,
     TitleSnapshot? Title);
 
+/// <summary>GET /api/sync/changes?known=… – the server's change version (long-polled by the app while open).</summary>
+public sealed record SyncChanges(long Version);
+
 /// <summary>POST /api/sync/personal – the app's changes plus the cursor from its last sync (0 = first sync).</summary>
 public sealed record PersonalSyncRequest(long Since, List<PersonalChange> Changes);
 
