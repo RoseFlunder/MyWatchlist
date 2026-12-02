@@ -154,8 +154,8 @@ public sealed class HomeSyncClient(
             settings.LastHomeSyncUtc = DateTime.UtcNow;
 
             // Let the lists and Status counters refresh (they listen to the catalog sync status).
-            if ((received > 0 || catalogTitles > 0) && !catalogStatus.IsRunning)
-                catalogStatus.Update(running: false, finishedAtUtc: DateTime.UtcNow);
+            if (received > 0 || catalogTitles > 0)
+                catalogStatus.NotifyDataChanged();
 
             var summary = $"Synced with {info.Server}: {sent} sent, {received} received" + (personalOnly ? "." : $", {catalogTitles} catalog updates.");
             State.Set(running: false, message: summary);

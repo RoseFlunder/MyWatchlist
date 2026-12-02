@@ -166,12 +166,14 @@ else
     private TitleView? selected;
     private List<string> genres = [];
     private Dictionary<(int, MediaType), string> genreLookup = [];
-    private bool hadData;
+    private int dataVersion;
+    private bool reloadPending;
 
     private List<ProviderOptions> Providers => CatalogOpts.CurrentValue.Providers;
 
     protected override async Task OnInitializedAsync()
     {
+        dataVersion = Sync.DataVersion;
         Sync.Changed += OnSyncChanged;
         genreLookup = await Catalog.GetGenresAsync();
         genres = await Catalog.GetGenreNamesAsync(Ui.MediaType);
@@ -191,12 +193,14 @@ else
     private CatalogQuery BuildQuery(int skip) => new(View, Ui.ProviderKey, Ui.MediaType, Ui.Genre, Ui.Search,
         HideObscure: Ui.HideObscure, HideSeen: Ui.HideSeen, Sort: Ui.Sort, Skip: skip, Take: PageSize + 1);
 
-    private async Task ReloadAsync()
+    // keepLoaded: after a sync, keep as many titles as were already loaded ("Load more"), not just the first page.
+    private async Task ReloadAsync(bool keepLoaded = false)
     {
-        var result = await Catalog.QueryAsync(BuildQuery(0));
-        hasMore = result.Count > PageSize;
-        items = result.Take(PageSize).ToList();
-        hadData = items.Count > 0;
+        var take = keepLoaded ? Math.Max(items?.Count ?? 0, PageSize) : PageSize;
+        var result = await Catalog.QueryAsync(BuildQuery(0) with { Take = take + 1 });
+        hasMore = result.Count > take;
+        items = result.Take(take).ToList();
+        reloadPending = false;
     }
 
     private async Task LoadMore()
@@ -235,20 +239,30 @@ else
     private Task SetHideSeen(bool v) { Ui.HideSeen = v; return ReloadAsync(); }
     private Task SetHideObscure(bool v) { Ui.HideObscure = v; return ReloadAsync(); }
 
-    private void CloseSheet() => selected = null;
+    private async Task CloseSheet()
+    {
+        selected = null;
+        if (reloadPending) await ReloadAsync(keepLoaded: true);
+    }
 
     // The event callback re-renders the list by itself. The list is kept stable while the sheet is open;
     // items that no longer fit the view drop out on the next reload.
     private void OnItemChanged() { }
 
-    private void OnSyncChanged()
+    // A sync changed data (new titles, or watchlist / seen / ratings from another device): reload the list.
+    // While a title sheet is open the list stays as it is and reloads when the sheet closes.
+    private void OnSyncChanged() => InvokeAsync(async () =>
     {
-        // When the first sync finishes and we were showing an empty page, refresh automatically.
-        if (!Sync.IsRunning && !hadData)
-            InvokeAsync(async () => { await ReloadAsync(); genreLookup = await Catalog.GetGenresAsync(); genres = await Catalog.GetGenreNamesAsync(Ui.MediaType); StateHasChanged(); });
-        else
-            InvokeAsync(StateHasChanged);
-    }
+        if (Sync.DataVersion != dataVersion)
+        {
+            dataVersion = Sync.DataVersion;
+            if (selected is not null) reloadPending = true;
+            else await ReloadAsync(keepLoaded: true);
+            genreLookup = await Catalog.GetGenresAsync();
+            genres = await Catalog.GetGenreNamesAsync(Ui.MediaType);
+        }
+        StateHasChanged();
+    });
 
     public void Dispose() => Sync.Changed -= OnSyncChanged;
 
