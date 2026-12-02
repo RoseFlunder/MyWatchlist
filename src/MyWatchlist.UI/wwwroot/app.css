@@ -154,6 +154,9 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
     border: 1px solid var(--bg3); border-radius: 10px;
     font-size: 16px; /* prevents iOS zoom on focus */
 }
+.filter-label { font-size: .8rem; font-weight: 600; margin: 6px 2px -2px; }
+.filter-label .muted { font-weight: 400; font-size: .78rem; }
+.chip.excluded { border-color: var(--danger); color: var(--danger); background: transparent; }
 .genre-chips {
     grid-column: span 2;
     display: flex; flex-wrap: wrap; gap: 6px;

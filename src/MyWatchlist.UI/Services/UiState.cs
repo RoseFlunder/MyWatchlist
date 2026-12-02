@@ -26,6 +26,13 @@ public sealed class UiState
     public string ListServiceScope { get; set; } = ServiceScopes.All;
     public MediaType? MediaType { get; set; }
     public string? Genre { get; set; }
+
+    /// <summary>
+    /// Genres you never want to see while browsing (e.g. Animation). Kept per device in the browser's /
+    /// app's local storage – loaded by MainLayout before any page shows.
+    /// </summary>
+    public HashSet<string> HiddenGenres { get; } = [];
+    public bool DevicePrefsLoaded { get; set; }
     public string? Search { get; set; }
     public bool HideObscure { get; set; } = true;
     public bool HideSeen { get; set; } = true;

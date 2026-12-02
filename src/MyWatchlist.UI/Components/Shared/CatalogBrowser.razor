@@ -5,6 +5,7 @@
 @inject TmdbClient Tmdb
 @inject SyncStatus Sync
 @inject HostInfo Host
+@inject IJSRuntime JS
 @implements IDisposable
 
 @if (!Tmdb.IsConfigured)
@@ -41,7 +42,7 @@
             <button class="chip @(Ui.MediaType == MediaType.Movie ? "active" : "")" @onclick="() => SetType(MediaType.Movie)">Movies</button>
             <button class="chip @(Ui.MediaType == MediaType.Tv ? "active" : "")" @onclick="() => SetType(MediaType.Tv)">Series</button>
         }
-        <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore"><Icon Name="filter" Size="18" />Filter</button>
+        <button class="chip @(showMore ? "active" : "")" @onclick="() => showMore = !showMore"><Icon Name="filter" Size="18" />Filter@(HiddenCount > 0 ? $" · {HiddenCount} hidden" : "")</button>
         <label class="chip sort-chip @(Ui.Sort != CatalogSort.Default ? "active" : "")">
             <Icon Name="sort" Size="18" />
             <select class="sort-select" value="@Ui.Sort" @onchange="OnSort" aria-label="Sort">
@@ -57,7 +58,8 @@
     {
         <div class="more-filters">
             <input type="search" placeholder="Search title…" value="@Ui.Search" @onchange="OnSearch" />
-            <div class="genre-chips" role="group" aria-label="Genre">
+            <div class="filter-label">Show only</div>
+            <div class="genre-chips" role="group" aria-label="Show only genre">
                 <button class="chip small @(Ui.Genre is null ? "active" : "")" @onclick="() => SetGenre(null)">All genres</button>
                 @foreach (var g in VisibleGenres)
                 {
@@ -65,6 +67,18 @@
                     <button class="chip small @(Ui.Genre == name ? "active" : "")" @onclick="() => SetGenre(name)">@name</button>
                 }
             </div>
+            @if (!IsListView)
+            {
+                <div class="filter-label">Hide <span class="muted">– remembered on this device</span></div>
+                <div class="genre-chips" role="group" aria-label="Hide genres">
+                    @foreach (var g in HideableGenres)
+                    {
+                        var name = g;
+                        var hidden = Ui.HiddenGenres.Contains(name);
+                        <button class="chip small @(hidden ? "excluded" : "")" aria-pressed="@(hidden ? "true" : "false")" @onclick="() => ToggleHidden(name)">@(hidden ? "− " : "")@name</button>
+                    }
+                </div>
+            }
             @if (View is not (CatalogView.Seen or CatalogView.Unseen))
             {
                 <label class="toggle"><input type="checkbox" checked="@Ui.HideSeen" @onchange="e => SetHideSeen((bool)e.Value!)" /> Hide seen</label>
@@ -100,6 +114,10 @@ else if (items.Count == 0)
         else
         {
             <p>@EmptyText(View)</p>
+            @if (HiddenCount > 0)
+            {
+                <p class="muted">Hidden genres: @string.Join(", ", Ui.HiddenGenres.Order())</p>
+            }
         }
     </div>
 }
@@ -204,7 +222,31 @@ else
         }
     }
 
-    private CatalogQuery BuildQuery(int skip) => new(View, ServiceScopes.Resolve(Scope, myServices), TypeFilter, Ui.Genre, Ui.Search,
+    // Hidden genres apply while browsing; Watchlist and Seen hold what you picked yourself.
+    private int HiddenCount => IsListView ? 0 : Ui.HiddenGenres.Count;
+
+    private IEnumerable<string> HideableGenres => genres.Union(Ui.HiddenGenres).Order();
+
+    private async Task ToggleHidden(string genre)
+    {
+        if (!Ui.HiddenGenres.Remove(genre))
+        {
+            Ui.HiddenGenres.Add(genre);
+            if (Ui.Genre == genre) Ui.Genre = null; // can't show only what's hidden
+        }
+        await SaveHiddenGenresAsync();
+        await ReloadAsync();
+    }
+
+    private async Task SaveHiddenGenresAsync()
+    {
+        var json = Ui.HiddenGenres.Count > 0 ? System.Text.Json.JsonSerializer.Serialize(Ui.HiddenGenres.Order()) : null;
+        try { await JS.InvokeVoidAsync("mwPrefs.set", "hiddenGenres", json); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private CatalogQuery BuildQuery(int skip) => new(View, ServiceScopes.Resolve(Scope, myServices), TypeFilter, Ui.Genre,
+        HiddenCount > 0 ? Ui.HiddenGenres.ToList() : null, Ui.Search,
         HideObscure: Ui.HideObscure, HideSeen: Ui.HideSeen, Sort: Ui.Sort, Skip: skip, Take: PageSize + 1);
 
     // keepLoaded: after a sync, keep as many titles as were already loaded ("Load more"), not just the first page.
@@ -251,7 +293,13 @@ else
     }
 
     private Task OnSearch(ChangeEventArgs e) { Ui.Search = e.Value?.ToString(); return ReloadAsync(); }
-    private Task SetGenre(string? genre) { Ui.Genre = genre; return ReloadAsync(); }
+    private async Task SetGenre(string? genre)
+    {
+        Ui.Genre = genre;
+        // Showing only a hidden genre means you want it after all.
+        if (genre is not null && !IsListView && Ui.HiddenGenres.Remove(genre)) await SaveHiddenGenresAsync();
+        await ReloadAsync();
+    }
 
     // Keep the selected genre listed even if the current type has no such genre (e.g. TMDB has no "Horror" for series).
     private IEnumerable<string> VisibleGenres =>

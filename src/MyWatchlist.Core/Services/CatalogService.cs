@@ -28,6 +28,8 @@ public sealed record CatalogQuery(
     IReadOnlyCollection<string>? ProviderKeys = null,
     MediaType? MediaType = null,
     string? Genre = null,
+    /// <summary>Leave out titles having any of these genres (by name).</summary>
+    IReadOnlyCollection<string>? ExcludeGenres = null,
     string? Search = null,
     bool HideObscure = true,
     bool HideSeen = false,
@@ -115,6 +117,12 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
             // Movie and TV genres have different ids for the same name, so filter by name.
             var tokens = await db.Genres.Where(g => g.Name == q.Genre).Select(g => "," + g.Id + ",").Distinct().ToListAsync(ct);
             titles = titles.Where(t => tokens.Any(tok => t.GenreIds.Contains(tok)));
+        }
+        if (q.ExcludeGenres is { Count: > 0 } excluded)
+        {
+            var names = excluded.ToList();
+            var tokens = await db.Genres.Where(g => names.Contains(g.Name)).Select(g => "," + g.Id + ",").Distinct().ToListAsync(ct);
+            titles = titles.Where(t => !tokens.Any(tok => t.GenreIds.Contains(tok)));
         }
         if (!string.IsNullOrWhiteSpace(q.Search))
         {

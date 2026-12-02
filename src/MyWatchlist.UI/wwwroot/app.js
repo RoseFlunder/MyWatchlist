@@ -1,4 +1,15 @@
 // Shared helpers for the MyWatchlist UI (website and Android app).
+
+// Per-device preferences (the Android app's WebView keeps localStorage too).
+window.mwPrefs = {
+    get: key => { try { return localStorage.getItem('mw.' + key); } catch { return null; } },
+    set: (key, value) => {
+        try {
+            if (value == null) localStorage.removeItem('mw.' + key);
+            else localStorage.setItem('mw.' + key, value);
+        } catch { }
+    },
+};
 window.mwScrollTop = () => document.getElementById('app-scroll')?.scrollTo(0, 0);
 
 // Size the app shell to the really visible height. Some mobile browsers report 100dvh including
