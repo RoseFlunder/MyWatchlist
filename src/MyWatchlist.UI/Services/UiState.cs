@@ -20,7 +20,7 @@ public static class ServiceScopes
 /// <summary>Per-circuit (per browser tab) filter state, so filters survive switching tabs in the app.</summary>
 public sealed class UiState
 {
-    /// <summary>Service filter of Discover / To watch: <see cref="ServiceScopes"/> or a service key.</summary>
+    /// <summary>Service filter of Discover: <see cref="ServiceScopes"/> or a service key.</summary>
     public string ServiceScope { get; set; } = ServiceScopes.Mine;
     /// <summary>Service filter of Watchlist / Seen (they also hold titles that aren't on any service).</summary>
     public string ListServiceScope { get; set; } = ServiceScopes.All;

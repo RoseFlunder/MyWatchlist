@@ -1,4 +1,3 @@
-@page "/unseen"
 @page "/watchlist"
 @page "/seen"
 @inject NavigationManager Nav
@@ -20,9 +19,8 @@
         var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/').ToLowerInvariant();
         (view, title) = path switch
         {
-            "watchlist" => (CatalogView.Watchlist, "Watchlist"),
             "seen" => (CatalogView.Seen, "Seen"),
-            _ => (CatalogView.Unseen, "To watch"),
+            _ => (CatalogView.Watchlist, "Watchlist"),
         };
     }
 
@@ -36,7 +34,6 @@
 
     private static string? HintFor(CatalogView v) => v switch
     {
-        CatalogView.Unseen => "Everything available that you haven't seen yet – best ranked first (TMDB score, weighted by vote count).",
         CatalogView.Seen => "Tap a number to change your rating (tap it again to clear). Tap the poster for details.",
         _ => null,
     };

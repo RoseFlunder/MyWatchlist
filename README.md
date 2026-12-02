@@ -7,9 +7,9 @@ A small, mobile-first .NET 11 Blazor Server app that shows what's new on **Prime
 | Tab | What it shows |
 |---|---|
 | **Discover → What's new** (default) | Titles just added to a service (see "How 'new' works") plus releases from the last 90 days (`Catalog:WhatsNewDays`), newest first. Cards show "+ date" for additions and the release date otherwise |
-| **Discover → New episodes** | Series with episodes aired in the last ~3 weeks |
 | **Discover → Popular** | Popular titles on the services |
-| **To watch** | Everything available that you haven't seen, best ranked first (TMDB score weighted by vote count) |
+| **Discover → Top rated** | Everything available that you haven't seen, best rated first (TMDB score weighted by vote count) |
+| **Discover → New episodes** | Series with episodes aired in the last ~3 weeks |
 | **Watchlist** | Titles you bookmarked 🔖 |
 | **Seen** | Your history, sorted by your rating |
 | **Status** | Sync state, "Sync now", stats |

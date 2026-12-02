@@ -1,0 +1,8 @@
+@page "/unseen"
+@inject NavigationManager Nav
+
+@* "To watch" is now Discover → Top rated; keeps old links and bookmarks working. *@
+
+@code {
+    protected override void OnInitialized() => Nav.NavigateTo("/?view=top", replace: true);
+}

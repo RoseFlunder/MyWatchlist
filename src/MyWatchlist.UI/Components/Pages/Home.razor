@@ -2,11 +2,23 @@
 
 <PageTitle>Discover · MyWatchlist</PageTitle>
 
-<CatalogBrowser InitialView="CatalogView.WhatsNew" DiscoverChips="true" Hint="HintFor" />
+<CatalogBrowser InitialView="InitialView" DiscoverChips="true" Hint="HintFor" />
 
 @code {
+    /// <summary>?view=top opens "Top rated" (the old /unseen link redirects here).</summary>
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewName { get; set; }
+
+    private CatalogView InitialView => ViewName switch
+    {
+        "top" => CatalogView.Unseen,
+        "popular" => CatalogView.Popular,
+        "episodes" => CatalogView.Airing,
+        _ => CatalogView.WhatsNew,
+    };
+
     private static string? HintFor(CatalogView v) => v switch
     {
+        CatalogView.Unseen => "Available on your services and not seen yet – best rated first (TMDB score, weighted by vote count).",
         CatalogView.WhatsNew => "Just added to the services and fresh releases from the last weeks – newest first.",
         CatalogView.Airing => "Series with episodes aired in the last weeks.",
         _ => null,
