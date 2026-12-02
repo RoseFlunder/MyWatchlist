@@ -6,7 +6,14 @@ using MyWatchlist.Tmdb;
 
 namespace MyWatchlist.Services;
 
-public sealed record SearchResult(List<TitleView> Titles, bool Online, string? Error);
+public sealed record SearchResult(List<TitleView> Titles, bool Online, string? Error)
+{
+    /// <summary>People matching the search (actors, directors, …); empty offline.</summary>
+    public List<PersonHit> People { get; init; } = [];
+}
+
+/// <summary>A person found by search; <see cref="KnownFor"/> is a short "known for" line.</summary>
+public sealed record PersonHit(int Id, string Name, string? ProfilePath, string? Department, string KnownFor);
 
 /// <summary>Where a title can be watched in the configured region.</summary>
 public sealed record StreamingInfo(
@@ -16,7 +23,7 @@ public sealed record StreamingInfo(
     string? Link);
 
 /// <summary>
-/// Title search across all of TMDB (not only what's on your services), plus "where to watch" per title.
+/// Title and person search across all of TMDB (not only what's on your services), plus "where to watch" per title.
 /// Falls back to the titles saved locally when TMDB isn't reachable (e.g. the app without internet).
 /// </summary>
 public sealed class TitleSearchService(
@@ -42,8 +49,25 @@ public sealed class TitleSearchService(
                     .Where(r => r.MediaType is "movie" or "tv" && !string.IsNullOrWhiteSpace(r.DisplayName))
                     .Select(r => ToView(r, r.MediaType == "movie" ? MediaType.Movie : MediaType.Tv))
                     .ToList();
+                var people = res.Results
+                    .Where(r => r.MediaType == "person" && !string.IsNullOrWhiteSpace(r.Name))
+                    .Select(r => new PersonHit(r.Id, r.Name!, r.ProfilePath, r.KnownForDepartment,
+                        string.Join(", ", r.KnownFor.Select(k => k.DisplayName).Where(n => n != "(untitled)").Take(2))))
+                    .Take(8)
+                    .ToList();
+
+                // Searching for a person: also show their best-known titles right away.
+                if (people.Count > 0 && res.Results.FirstOrDefault()?.MediaType == "person")
+                {
+                    var known = res.Results.First().KnownFor
+                        .Where(r => r.MediaType is "movie" or "tv")
+                        .Select(r => ToView(r, r.MediaType == "movie" ? MediaType.Movie : MediaType.Tv))
+                        .Where(k => !hits.Any(h => h.TmdbId == k.TmdbId && h.MediaType == k.MediaType));
+                    hits = [.. known, .. hits];
+                }
+
                 await MergeLocalStateAsync(hits, ct);
-                return new SearchResult(hits, true, null);
+                return new SearchResult(hits, true, null) { People = people };
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
@@ -55,6 +79,45 @@ public sealed class TitleSearchService(
         var local = await catalog.QueryAsync(new CatalogQuery(CatalogView.Search, Search: query, HideObscure: false, Take: 60), ct);
         return new SearchResult(local, false, tmdb.IsConfigured ? "TMDB not reachable – showing saved titles only." : null);
     }, ct);
+
+    // TV genres where people mostly appear as themselves, not in a role: documentary, talk, news, reality.
+    private static readonly HashSet<int> NonFictionTvGenres = [99, 10767, 10763, 10764];
+
+    /// <summary>Movies and series a person acted in, directed, wrote or created – most popular first.</summary>
+    public Task<SearchResult> GetPersonTitlesAsync(int personId, CancellationToken ct = default) => Task.Run(async () =>
+    {
+        if (!tmdb.IsConfigured) return new SearchResult([], false, "TMDB not configured.");
+        try
+        {
+            var credits = await tmdb.GetPersonCreditsAsync(personId, ct);
+            var crew = credits.Crew.Where(c => c.Job is "Director" or "Screenplay" or "Writer" or "Creator" or "Novel");
+            // Series only with a real part in them, not a guest spot in one or two episodes.
+            var cast = credits.Cast.Where(r => r.MediaType != "tv" || r.EpisodeCount is null or >= 3);
+            var titles = cast.Concat(crew)
+                .Where(r => r.MediaType is "movie" or "tv" && !string.IsNullOrWhiteSpace(r.DisplayName))
+                .Where(r => r.MediaType == "movie" || !r.GenreIds.Any(NonFictionTvGenres.Contains))
+                .Where(r => !IsSelf(r.Character))
+                .DistinctBy(r => (r.Id, r.MediaType))
+                // Best known first (vote count), upcoming ones by popularity in between.
+                .OrderByDescending(r => Math.Max(r.VoteCount, r.Popularity * 10))
+                .Take(80)
+                .Select(r => ToView(r, r.MediaType == "movie" ? MediaType.Movie : MediaType.Tv))
+                .ToList();
+            await MergeLocalStateAsync(titles, ct);
+            return new SearchResult(titles, true, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            logger.LogInformation("TMDB person credits failed: {Message}", ex.Message);
+            return new SearchResult([], false, "TMDB not reachable.");
+        }
+    }, ct);
+
+    private static bool IsSelf(string? character) =>
+        character is not null && (character.StartsWith("Self", StringComparison.OrdinalIgnoreCase)
+            || character.StartsWith("Himself", StringComparison.OrdinalIgnoreCase)
+            || character.StartsWith("Herself", StringComparison.OrdinalIgnoreCase)
+            || character.StartsWith("Themselves", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Saves a search result as a title (catalog data only), so it can be put on the watchlist, rated, synced.</summary>
     public async Task<int> EnsureSavedAsync(TitleView view, CancellationToken ct = default)

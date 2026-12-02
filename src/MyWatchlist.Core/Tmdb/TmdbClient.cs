@@ -31,7 +31,7 @@ public sealed class TmdbClient(IHttpClientFactory httpFactory, IOptionsMonitor<T
         return GetAsync<DiscoverResponse>(type == MediaType.Movie ? "discover/movie" : "discover/tv", q, ct);
     }
 
-    /// <summary>Searches movies and series (and people, which callers skip) by title.</summary>
+    /// <summary>Searches movies, series and people by name.</summary>
     public Task<SearchResponse> SearchMultiAsync(string query, int page, CancellationToken ct) =>
         GetAsync<SearchResponse>("search/multi", new Dictionary<string, string>
         {
@@ -39,6 +39,13 @@ public sealed class TmdbClient(IHttpClientFactory httpFactory, IOptionsMonitor<T
             ["page"] = page.ToString(),
             ["language"] = Options.Language,
             ["include_adult"] = "false",
+        }, ct);
+
+    /// <summary>All movies and series a person played in or worked on.</summary>
+    public Task<PersonCreditsResponse> GetPersonCreditsAsync(int personId, CancellationToken ct) =>
+        GetAsync<PersonCreditsResponse>($"person/{personId}/combined_credits", new Dictionary<string, string>
+        {
+            ["language"] = Options.Language,
         }, ct);
 
     /// <summary>Where a title can be streamed, rented or bought, per country (data by JustWatch).</summary>
@@ -112,8 +119,19 @@ public sealed class DiscoverItem
     public int VoteCount { get; set; }
     public double Popularity { get; set; }
     public List<int> GenreIds { get; set; } = [];
-    /// <summary>Only in search results: "movie", "tv" or "person".</summary>
+    /// <summary>Only in search results and credits: "movie", "tv" or "person".</summary>
     public string? MediaType { get; set; }
+
+    // People (media_type "person") in search results
+    public string? ProfilePath { get; set; }
+    public string? KnownForDepartment { get; set; }
+    public List<DiscoverItem> KnownFor { get; set; } = [];
+
+    // Person credits
+    public string? Character { get; set; }
+    public string? Job { get; set; }
+    /// <summary>TV credits: in how many episodes.</summary>
+    public int? EpisodeCount { get; set; }
 
     [JsonIgnore] public string DisplayName => Title ?? Name ?? "(untitled)";
     [JsonIgnore] public string? DisplayOriginalName => OriginalTitle ?? OriginalName;
@@ -129,6 +147,12 @@ public sealed class SearchResponse
     public int TotalPages { get; set; }
     public int TotalResults { get; set; }
     public List<DiscoverItem> Results { get; set; } = [];
+}
+
+public sealed class PersonCreditsResponse
+{
+    public List<DiscoverItem> Cast { get; set; } = [];
+    public List<DiscoverItem> Crew { get; set; } = [];
 }
 
 public sealed class WatchProvidersResponse

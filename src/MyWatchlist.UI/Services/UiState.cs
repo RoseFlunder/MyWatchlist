@@ -17,4 +17,6 @@ public sealed class UiState
     public string SearchQuery { get; set; } = "";
     public bool SearchMyServicesOnly { get; set; }
     public MediaType? SearchMediaType { get; set; }
+    /// <summary>Person whose titles are shown instead of the search results.</summary>
+    public PersonHit? SearchPerson { get; set; }
 }

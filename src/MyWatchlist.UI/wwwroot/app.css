@@ -157,6 +157,28 @@ code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; }
     grid-column: span 2;
     display: flex; flex-wrap: wrap; gap: 6px;
 }
+/* People in search results (Pages/Search.razor) */
+.avatar {
+    flex: none; width: 28px; height: 28px; border-radius: 50%;
+    object-fit: cover; background: var(--bg3); color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.chip.person-chip { padding-left: 4px; }
+.chips.people { margin-bottom: 4px; }
+.person-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 10px; margin: 6px 0 8px;
+    background: var(--bg2); border: 1px solid var(--bg3); border-radius: 14px;
+}
+.person-head .avatar { width: 48px; height: 48px; }
+.person-head-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.person-head-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn {
+    flex: none; width: 40px; height: 40px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; border: 0; color: var(--fg); cursor: pointer;
+}
+.icon-btn:hover { background: var(--bg3); }
 .chip.small { min-height: 32px; padding: 4px 11px; font-size: .82rem; }
 .toggle { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); min-height: 36px; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }

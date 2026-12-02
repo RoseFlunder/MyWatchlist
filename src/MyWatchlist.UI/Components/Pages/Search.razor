@@ -3,6 +3,7 @@
 @inject UiState Ui
 @inject IOptionsMonitor<CatalogOptions> CatalogOpts
 @inject CatalogService Catalog
+@inject IJSRuntime JS
 @implements IDisposable
 
 <PageTitle>Search · MyWatchlist</PageTitle>
@@ -10,8 +11,8 @@
 <h1 class="page-title">Search</h1>
 
 <div class="search-box">
-    <input type="search" placeholder="Movie or series title…" value="@Ui.SearchQuery" @oninput="OnInput"
-           autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search title" />
+    <input type="search" placeholder="Title, actor or director…" value="@Ui.SearchQuery" @oninput="OnInput"
+           autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search titles and people" />
 </div>
 
 <div class="chips">
@@ -24,6 +25,31 @@
     </button>
 </div>
 
+@if (Ui.SearchPerson is { } person)
+{
+    <BackHandler OnBack="ClosePerson" />
+    <div class="person-head">
+        <PersonAvatar Person="person" />
+        <div class="person-head-text">
+            <strong>@person.Name</strong>
+            <span class="muted">Movies and series@(person.Department is { } d ? $" · {d}" : "")</span>
+        </div>
+        <button class="icon-btn" @onclick="ClosePerson" aria-label="Back to search results"><Icon Name="close" Size="20" /></button>
+    </div>
+}
+else if (people.Count > 0 && !searching)
+{
+    <div class="chips people">
+        @foreach (var p in people)
+        {
+            <button class="chip person-chip" @onclick="() => OpenPerson(p)" title="@p.KnownFor">
+                <PersonAvatar Person="p" />
+                <span>@p.Name</span>
+            </button>
+        }
+    </div>
+}
+
 @if (notice is not null)
 {
     <p class="hint">@notice</p>
@@ -33,9 +59,9 @@
 {
     <div class="loading"><span class="spinner"></span></div>
 }
-else if (Ui.SearchQuery.Trim().Length < 2)
+else if (Ui.SearchPerson is null && Ui.SearchQuery.Trim().Length < 2)
 {
-    <p class="hint">Searches all movies and series on TMDB – also ones not on @string.Join(" / ", Providers.Select(p => p.Name)). Your services show as badges.</p>
+    <p class="hint">Searches all movies, series and people (actors, directors) on TMDB – also titles not on @string.Join(" / ", Providers.Select(p => p.Name)). Your services show as badges.</p>
 }
 else if (Visible.Count == 0)
 {
@@ -46,7 +72,7 @@ else if (Visible.Count == 0)
         }
         else
         {
-            <p>No titles found for “@Ui.SearchQuery.Trim()”.</p>
+            <p>@(Ui.SearchPerson is { } p ? $"No titles found for {p.Name}." : $"No titles found for “{Ui.SearchQuery.Trim()}”.")</p>
         }
     </div>
 }
@@ -67,6 +93,7 @@ else
 
 @code {
     private List<TitleView> results = [];
+    private List<PersonHit> people = [];
     private TitleView? selected;
     private bool searching, online = true;
     private string? notice;
@@ -84,7 +111,8 @@ else
     protected override async Task OnInitializedAsync()
     {
         genreLookup = await Catalog.GetGenresAsync();
-        if (Ui.SearchQuery.Trim().Length >= 2) await RunSearchAsync(Ui.SearchQuery, NewToken());
+        if (Ui.SearchPerson is { } person) await RunPersonAsync(person, NewToken());
+        else if (Ui.SearchQuery.Trim().Length >= 2) await RunSearchAsync(Ui.SearchQuery, NewToken());
     }
 
     private CancellationToken NewToken()
@@ -98,6 +126,7 @@ else
     private async Task OnInput(ChangeEventArgs e)
     {
         Ui.SearchQuery = e.Value?.ToString() ?? "";
+        Ui.SearchPerson = null; // typing again: back to the search results
         var ct = NewToken();
         try
         {
@@ -109,14 +138,23 @@ else
 
     private async Task RunSearchAsync(string query, CancellationToken ct)
     {
-        if (query.Trim().Length < 2) { results = []; notice = null; return; }
+        if (query.Trim().Length < 2) { results = []; people = []; notice = null; return; }
+        await RunAsync(() => SearchService.SearchAsync(query, ct), ct);
+    }
+
+    private Task RunPersonAsync(PersonHit person, CancellationToken ct) =>
+        RunAsync(() => SearchService.GetPersonTitlesAsync(person.Id, ct), ct);
+
+    private async Task RunAsync(Func<Task<SearchResult>> search, CancellationToken ct)
+    {
         searching = true;
         StateHasChanged();
         try
         {
-            var res = await SearchService.SearchAsync(query, ct);
+            var res = await search();
             if (ct.IsCancellationRequested) return;
             results = res.Titles;
+            if (Ui.SearchPerson is null) people = res.People;
             online = res.Online;
             notice = res.Error;
             if (!online) foreach (var t in results) t.StreamingChecked = true;
@@ -137,6 +175,20 @@ else
             pendingChecks--;
             StateHasChanged();
         }), ct).ContinueWith(_ => { }, TaskScheduler.Default); // cancellation / errors: cards just stay as they are
+    }
+
+    private async Task OpenPerson(PersonHit person)
+    {
+        Ui.SearchPerson = person;
+        await RunPersonAsync(person, NewToken());
+        try { await JS.InvokeVoidAsync("mwScrollTop"); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task ClosePerson()
+    {
+        Ui.SearchPerson = null;
+        await RunSearchAsync(Ui.SearchQuery, NewToken());
     }
 
     private void SetType(MediaType? type) => Ui.SearchMediaType = type;

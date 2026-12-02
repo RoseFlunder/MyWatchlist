@@ -1,0 +1,13 @@
+@* Round photo of a person, or a person icon when TMDB has none. *@
+@if (Person.ProfilePath is not null)
+{
+    <img class="avatar" src="https://image.tmdb.org/t/p/w185@(Person.ProfilePath)" alt="" loading="lazy" />
+}
+else
+{
+    <span class="avatar"><Icon Name="person" Size="18" /></span>
+}
+
+@code {
+    [Parameter, EditorRequired] public PersonHit Person { get; set; } = null!;
+}
