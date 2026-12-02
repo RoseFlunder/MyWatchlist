@@ -122,6 +122,7 @@ public sealed class TitleSearchService(
     /// <summary>Saves a search result as a title (catalog data only), so it can be put on the watchlist, rated, synced.</summary>
     public async Task<int> EnsureSavedAsync(TitleView view, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         if (view.Id > 0) return view.Id;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var title = await db.Titles.FirstOrDefaultAsync(t => t.TmdbId == view.TmdbId && t.MediaType == view.MediaType, ct);
@@ -207,6 +208,7 @@ public sealed class TitleSearchService(
 
     private async Task RecordAvailabilityAsync(int titleId, List<ProviderOptions> ours, CancellationToken ct)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var title = await db.Titles.Include(t => t.Availabilities).FirstOrDefaultAsync(t => t.Id == titleId, ct);
         if (title is null) return;

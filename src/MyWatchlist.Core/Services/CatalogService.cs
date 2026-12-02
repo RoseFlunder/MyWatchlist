@@ -99,13 +99,30 @@ public sealed class TitleView
     public bool IsNew => Providers.Any(p => p.IsNew);
 }
 
-public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IOptionsMonitor<CatalogOptions> options)
+public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IOptionsMonitor<CatalogOptions> options,
+    ILogger<CatalogService>? logger = null)
 {
+    /// <summary>List queries slower than this are logged (to spot slow phones).</summary>
+    private static readonly TimeSpan SlowQuery = TimeSpan.FromMilliseconds(250);
+
     // Bayesian "weighted rating" (IMDb style) so a 9.5 with 3 votes doesn't beat an 8.4 with 20k votes.
     private const double MinVotesForRanking = 100;
     private const double MeanVote = 6.5;
 
     public async Task<List<TitleView>> QueryAsync(CatalogQuery q, CancellationToken ct = default)
+    {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var result = await RunQueryAsync(q, ct);
+        var took = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        if (took >= SlowQuery)
+            logger?.LogInformation("Slow list query: {View} took {Ms:0} ms for {Count} titles (skip {Skip})", q.View, took.TotalMilliseconds, result.Count, q.Skip);
+        else
+            logger?.LogDebug("List query {View}: {Ms:0} ms, {Count} titles", q.View, took.TotalMilliseconds, result.Count);
+        return result;
+    }
+
+    private async Task<List<TitleView>> RunQueryAsync(CatalogQuery q, CancellationToken ct)
     {
         var opt = options.CurrentValue;
         var now = DateTime.UtcNow;
@@ -247,12 +264,14 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
 
     public async Task<Dictionary<(int, MediaType), string>> GetGenresAsync(CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.Genres.AsNoTracking().ToDictionaryAsync(g => (g.Id, g.MediaType), g => g.Name, ct);
     }
 
     public async Task<List<string>> GetGenreNamesAsync(MediaType? type, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var q = db.Genres.AsNoTracking();
         if (type is { } t) q = q.Where(g => g.MediaType == t);
@@ -273,6 +292,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
     /// </summary>
     public async Task<HashSet<string>> GetMyServicesAsync(CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         var providers = options.CurrentValue.Providers;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var setting = await db.SharedSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == MyServicesSetting, ct);
@@ -284,6 +304,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
 
     public async Task SetMyServicesAsync(IEnumerable<string> keys, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         var value = string.Join(',', keys.Distinct().Order());
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var setting = await db.SharedSettings.FindAsync([MyServicesSetting], ct);
@@ -302,6 +323,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
     /// <summary>Series: seen up to <paramref name="seasons"/> (marks it seen if it wasn't). Returns when it counts as seen.</summary>
     public async Task<DateTime?> SetSeenSeasonsAsync(int titleId, int seasons, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         if (seasons < 1) throw new ArgumentOutOfRangeException(nameof(seasons));
         var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -318,6 +340,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
 
     public async Task SetWatchlistAsync(int titleId, bool on, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await db.Titles.Where(t => t.Id == titleId)
@@ -332,6 +355,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
     /// <summary>Marks a title seen (now) or unseen. Unseen also clears your rating.</summary>
     public async Task<DateTime?> SetSeenAsync(int titleId, bool seen, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
         DateTime? value = seen ? now : null;
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -360,6 +384,7 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
     /// <summary>Sets your 1..10 rating (null clears it). Rating something also marks it seen.</summary>
     public async Task SetRatingAsync(int titleId, int? rating, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         if (rating is < 1 or > 10) throw new ArgumentOutOfRangeException(nameof(rating));
         var (now, seq) = (DateTime.UtcNow, PersonalSeqClock.Next());
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -376,12 +401,14 @@ public sealed class CatalogService(IDbContextFactory<AppDbContext> dbFactory, IO
 
     public async Task<List<SyncRun>> GetRecentSyncRunsAsync(int take = 20, CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await db.SyncRuns.AsNoTracking().OrderByDescending(r => r.StartedAtUtc).Take(take).ToListAsync(ct);
     }
 
     public async Task<(int Titles, int Seen, int Watchlist)> GetStatsAsync(CancellationToken ct = default)
     {
+        await OffUiThread.Switch(); // SQLite blocks: keep it off the app's UI thread
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return (await db.Titles.CountAsync(ct),
                 await db.Titles.CountAsync(t => t.SeenAtUtc != null, ct),
