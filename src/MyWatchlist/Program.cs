@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MyWatchlist;
+using MyWatchlist.Backup;
 using MyWatchlist.Components;
 using MyWatchlist.Data;
 using MyWatchlist.Services;
@@ -47,13 +48,31 @@ if (https.Enabled)
 
 builder.Services.AddMyWatchlistCore();
 builder.Services.AddSingleton<HomeSyncService>();
-builder.Services.AddSingleton(new HostInfo
+builder.Services.AddHostedService<SyncWorker>();
+
+// Nightly database backup ("backups" next to the database unless Backup:Folder says otherwise).
+builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection(BackupOptions.Section));
+var backupOptions = builder.Configuration.GetSection(BackupOptions.Section).Get<BackupOptions>() ?? new BackupOptions();
+var backupDir = string.IsNullOrWhiteSpace(backupOptions.Folder)
+    ? Path.Combine(Path.GetDirectoryName(csb.DataSource)!, "backups")
+    : Path.IsPathRooted(backupOptions.Folder) ? backupOptions.Folder : Path.Combine(builder.Environment.ContentRootPath, backupOptions.Folder);
+builder.Services.AddSingleton(sp => new DatabaseBackup(csb.ToString(), backupDir, backupOptions.Keep, sp.GetRequiredService<ILogger<DatabaseBackup>>()));
+if (backupOptions.Enabled) builder.Services.AddHostedService<BackupWorker>();
+
+builder.Services.AddSingleton(sp => new HostInfo
 {
     IsApp = false,
     AppDownloadUrl = () => File.Exists(Path.Combine(downloadsDir, ApkName)) ? $"download/{ApkName}" : null,
+    BackupSummary = () =>
+    {
+        if (!backupOptions.Enabled) return "off";
+        var backup = sp.GetRequiredService<DatabaseBackup>();
+        return backup.LastBackupTime() is { } last
+            ? $"{last:dd MMM HH:mm} · {backup.List().Count} kept"
+            : $"none yet (nightly at {backupOptions.Hour}:00)";
+    },
 });
 builder.Services.AddScoped<UiState>();
-builder.Services.AddHostedService<SyncWorker>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

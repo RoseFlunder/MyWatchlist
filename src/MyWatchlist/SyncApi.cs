@@ -10,7 +10,8 @@ public static class SyncApi
     {
         var api = app.MapGroup("/api/sync").AddEndpointFilter(RequireToken);
 
-        api.MapGet("/info", (IOptionsMonitor<TmdbOptions> tmdb, IOptionsMonitor<CatalogOptions> catalog, IOptionsMonitor<SyncApiOptions> sync) =>
+        api.MapGet("/info", async (IOptionsMonitor<TmdbOptions> tmdb, IOptionsMonitor<CatalogOptions> catalog, IOptionsMonitor<SyncApiOptions> sync,
+                HomeSyncService home, CancellationToken ct) =>
             new SyncInfo(
                 Server: Environment.MachineName,
                 ServerTimeUtc: DateTime.UtcNow,
@@ -18,7 +19,8 @@ public static class SyncApi
                 Language: tmdb.CurrentValue.Language,
                 TmdbApiKey: sync.CurrentValue.ShareTmdbKey && !string.IsNullOrWhiteSpace(tmdb.CurrentValue.ApiKey) ? tmdb.CurrentValue.ApiKey : null,
                 Providers: catalog.CurrentValue.Providers,
-                ProtocolVersion: SyncProtocol.Version));
+                ProtocolVersion: SyncProtocol.Version,
+                PersonalSeqMax: await home.GetPersonalSeqMaxAsync(ct)));
 
         api.MapPost("/personal", (PersonalSyncRequest request, HomeSyncService sync, CancellationToken ct) =>
             sync.SyncPersonalAsync(request, ct))

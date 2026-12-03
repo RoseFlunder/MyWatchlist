@@ -38,7 +38,13 @@ public sealed record SyncInfo(
     string? TmdbApiKey,
     List<ProviderOptions> Providers,
     /// <summary><see cref="SyncProtocol.Version"/> of the server (servers from before it existed: 1).</summary>
-    int ProtocolVersion = 1);
+    int ProtocolVersion = 1,
+    /// <summary>
+    /// Change marker of the newest personal data on the server (0 = none yet, null = server too old to say).
+    /// If it is lower than at the app's last sync, the server went back in time (restored from a backup) and
+    /// the app sends everything again.
+    /// </summary>
+    long? PersonalSeqMax = null);
 
 /// <summary>Catalog data of a title (from TMDB).</summary>
 public sealed record TitleSnapshot(
@@ -102,7 +108,9 @@ public sealed record SettingChange(string Key, string Value, DateTime UpdatedAtU
 public sealed record PersonalSyncRequest(long Since, List<PersonalChange> Changes, List<SettingChange>? Settings = null);
 
 /// <summary>Server changes since the request's cursor, and the cursor to send next time.</summary>
-public sealed record PersonalSyncResponse(long Cursor, int Applied, int Ignored, List<PersonalChange> Changes, List<SettingChange>? Settings = null);
+public sealed record PersonalSyncResponse(long Cursor, int Applied, int Ignored, List<PersonalChange> Changes, List<SettingChange>? Settings = null,
+    /// <summary>See <see cref="SyncInfo.PersonalSeqMax"/>, after this sync.</summary>
+    long? PersonalSeqMax = null);
 
 public sealed record AvailabilityDto(string ProviderKey, DateTime FirstSeenAtUtc, DateTime LastSeenAtUtc, bool IsBaseline);
 

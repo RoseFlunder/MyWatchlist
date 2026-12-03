@@ -32,8 +32,26 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, D
 
         logger.LogInformation("Personal sync: {Applied} applied, {Ignored} ignored, {Out} sent back", applied, ignored, changes.Count + settings.Count);
         return new PersonalSyncResponse(cursor, applied, ignored, changes.Select(ToPersonalChange).ToList(),
-            settings.Select(s => new SettingChange(s.Key, s.Value, s.UpdatedAtUtc)).ToList());
+            settings.Select(s => new SettingChange(s.Key, s.Value, s.UpdatedAtUtc)).ToList(),
+            await PersonalSeqMaxAsync(db, ct));
     }
+
+    /// <summary>Change marker of the newest personal data (titles and shared settings); 0 if there is none.</summary>
+    public async Task<long> GetPersonalSeqMaxAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await PersonalSeqMaxAsync(db, ct);
+    }
+
+    private static async Task<long> PersonalSeqMaxAsync(AppDbContext db, CancellationToken ct) =>
+        Math.Max(await db.Titles.MaxAsync(t => (long?)t.PersonalSeq, ct) ?? 0, await db.SharedSettings.MaxAsync(s => (long?)s.Seq, ct) ?? 0);
+
+    /// <summary>
+    /// True if the server's data is older than at the client's last sync – it was restored from a backup – so
+    /// the client must send all of its data again (changes it had already sent may be missing on the server).
+    /// </summary>
+    public static bool ServerWentBack(long rememberedSeqMax, long? serverSeqMax) =>
+        rememberedSeqMax > 0 && serverSeqMax is { } now && now < rememberedSeqMax;
 
     /// <summary>Applies household settings with "newest wins"; returns how many changed.</summary>
     public static async Task<int> ApplySettingChangesAsync(AppDbContext db, IReadOnlyCollection<SettingChange> changes, CancellationToken ct)

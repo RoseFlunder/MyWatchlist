@@ -232,6 +232,14 @@ public sealed class HomeSyncClient(
             }
 
             State.Set(message: "Syncing watchlist and ratings…", reachable: true);
+            // Server restored from a backup: what this phone already sent may be missing there – send everything again.
+            if (HomeSyncService.ServerWentBack(settings.ServerSeqMax, info.PersonalSeqMax))
+            {
+                logger.LogWarning("Home server data is older than at the last sync (restored from a backup?) – sending all personal data again");
+                settings.PushedSeq = 0;
+                settings.PersonalCursor = 0;
+            }
+
             var (sent, received) = await SyncPersonalAsync(serverUrl, ct);
 
             var catalogTitles = 0;
@@ -296,6 +304,7 @@ public sealed class HomeSyncClient(
         var pushed = dirty.Select(t => t.PersonalSeq).Concat(dirtySettings.Select(s => s.Seq)).DefaultIfEmpty(pushedSeq).Max();
         settings.PushedSeq = Math.Max(pushedSeq, pushed);
         settings.PersonalCursor = response.Cursor;
+        if (response.PersonalSeqMax is { } seqMax) settings.ServerSeqMax = seqMax;
         return (dirty.Count + dirtySettings.Count, applied);
     }
 

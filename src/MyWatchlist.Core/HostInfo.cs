@@ -12,6 +12,9 @@ public sealed class HostInfo
     /// <summary>Website only: URL of the Android app download, or null while no APK is available.</summary>
     public Func<string?>? AppDownloadUrl { get; init; }
 
+    /// <summary>Website only: state of the nightly database backup, for the Status page.</summary>
+    public Func<string?>? BackupSummary { get; init; }
+
     /// <summary>Optional component shown on the Status page (the app's home-sync panel).</summary>
     public Type? StatusPanel { get; init; }
 }

@@ -70,6 +70,7 @@ HTTP and HTTPS work side by side. Set `Https__RedirectHttp=true` to force everyo
 | `Catalog:SyncIntervalHours` | 6 | Automatic sync interval |
 | `Catalog:PagesPerFeed` / `BaselinePagesPerFeed` | 5 / 25 | Pages of 20 titles per feed, for normal and first syncs |
 | `Catalog:NewArrivalDays` | 30 | How long a title counts as "new" |
+| `Backup:Enabled` / `Hour` / `Keep` / `Folder` | `true` / `3` / `14` / empty | Nightly database backup at that local hour, keeping that many copies, in `backups` next to the database unless a folder is given |
 | `SyncApi:Token` / `SyncApi:ShareTmdbKey` | empty / `true` | Optional shared secret for the sync API; whether the app gets the TMDB key from the server |
 | `ConnectionStrings:Default` | `Data Source=App_Data/mywatchlist.db` | SQLite file (relative to the app folder) |
 
@@ -138,6 +139,28 @@ journalctl -u mywatchlist -f
 ```
 
 > Note: there's no login. Keep the app on your home network, or put it behind a reverse proxy with auth / Tailscale if you want access from outside.
+
+### Backups
+
+Every night at 3:00 the server copies its database to **`/var/lib/mywatchlist/backups/`** (`mywatchlist-2026-12-03_0300.db`, the newest 14 are kept), and right after startup if the last copy is older than a day. The Status page shows the latest one. The copy is made with SQLite's backup API, so it's consistent even while the server is writing. Settings: `Backup:*` above.
+
+The SD card is the weak spot, so now and then copy the backups somewhere else, e.g. from the PC:
+
+```powershell
+scp -r pi@raspi.local:/var/lib/mywatchlist/backups .\mywatchlist-backups
+```
+
+To restore one:
+
+```bash
+sudo systemctl stop mywatchlist
+cd /var/lib/mywatchlist
+sudo mv mywatchlist.db mywatchlist.db.broken && sudo rm -f mywatchlist.db-wal mywatchlist.db-shm
+sudo cp backups/mywatchlist-2026-12-03_0300.db mywatchlist.db && sudo chown mywatchlist:mywatchlist mywatchlist.db
+sudo systemctl start mywatchlist
+```
+
+The phones keep their own copy of watchlist, seen and ratings. At their next sync they notice that the server went back in time and send all of it again; newer data wins per part (watchlist, seen, rating), so changes made after the backup come back from the phones. Open the app on each phone once after a restore.
 
 ## Android app
 

@@ -44,6 +44,10 @@
     <div class="row"><span>Region / language</span><strong>@Tmdb.Options.Region / @Tmdb.Options.Language</strong></div>
     <div class="row"><span>Titles in database</span><strong>@stats.Titles.ToString("N0")</strong></div>
     <div class="row"><span>Seen / watchlist</span><strong>@stats.Seen / @stats.Watchlist</strong></div>
+    @if (Host.BackupSummary?.Invoke() is { } backup)
+    {
+        <div class="row"><span>Database backup</span><strong>@backup</strong></div>
+    }
     <div class="row"><span>Auto sync</span><strong>every @CatalogOpts.CurrentValue.SyncIntervalHours h</strong></div>
 </section>
 

@@ -60,6 +60,13 @@ public sealed class AppSettings
         set => Preferences.Default.Set("home.pushedSeq", value);
     }
 
+    /// <summary>The server's newest personal change marker after the last sync (to notice a restored server).</summary>
+    public long ServerSeqMax
+    {
+        get => Preferences.Default.Get("home.serverSeqMax", 0L);
+        set => Preferences.Default.Set("home.serverSeqMax", value);
+    }
+
     /// <summary>Server cursor for the catalog (time + id of the last title received).</summary>
     public DateTime CatalogSince
     {
@@ -91,6 +98,7 @@ public sealed class AppSettings
     {
         PersonalCursor = 0;
         PushedSeq = 0;
+        ServerSeqMax = 0;
         CatalogSince = DateTime.MinValue;
         CatalogAfterId = 0;
         LastHomeSyncUtc = null;
