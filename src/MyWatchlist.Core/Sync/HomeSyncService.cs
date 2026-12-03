@@ -54,7 +54,8 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, D
         rememberedSeqMax > 0 && serverSeqMax is { } now && now < rememberedSeqMax;
 
     /// <summary>Applies household settings with "newest wins"; returns how many changed.</summary>
-    public static async Task<int> ApplySettingChangesAsync(AppDbContext db, IReadOnlyCollection<SettingChange> changes, CancellationToken ct)
+    public static async Task<int> ApplySettingChangesAsync(AppDbContext db, IReadOnlyCollection<SettingChange> changes,
+        CancellationToken ct, bool markAsLocalChange = true)
     {
         var applied = 0;
         foreach (var c in changes.Where(c => !string.IsNullOrEmpty(c.Key)).OrderBy(c => c.UpdatedAtUtc))
@@ -71,7 +72,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, D
             }
             setting.Value = c.Value;
             setting.UpdatedAtUtc = c.UpdatedAtUtc;
-            setting.Seq = PersonalSeqClock.Next();
+            if (markAsLocalChange) setting.Seq = PersonalSeqClock.Next();
             applied++;
         }
         await db.SaveChangesAsync(ct);
@@ -82,7 +83,12 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, D
     /// Applies changes with "newest wins" for each part (watchlist, seen incl. seasons, rating) on its own,
     /// so different parts changed on two devices both survive. Unknown titles are created from the change's snapshot.
     /// </summary>
-    public static async Task<(int Applied, int Ignored)> ApplyPersonalChangesAsync(AppDbContext db, IReadOnlyCollection<PersonalChange> changes, CancellationToken ct)
+    /// <param name="markAsLocalChange">
+    /// Stamp a new change marker (server: so other devices get it). Devices pass false for what they receive,
+    /// so it isn't sent back to the server.
+    /// </param>
+    public static async Task<(int Applied, int Ignored)> ApplyPersonalChangesAsync(AppDbContext db, IReadOnlyCollection<PersonalChange> changes,
+        CancellationToken ct, bool markAsLocalChange = true)
     {
         if (changes.Count == 0) return (0, 0);
         var applied = 0;
@@ -112,7 +118,7 @@ public sealed class HomeSyncService(IDbContextFactory<AppDbContext> dbFactory, D
                 }
 
                 if (!Merge(title, c)) { ignored++; continue; }
-                title.PersonalSeq = PersonalSeqClock.Next();
+                if (markAsLocalChange) title.PersonalSeq = PersonalSeqClock.Next();
                 applied++;
             }
         }

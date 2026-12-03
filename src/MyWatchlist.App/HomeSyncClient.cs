@@ -62,8 +62,6 @@ public sealed class HomeSyncClient(
 
     // Long poll of the server's change version (GET api/sync/changes), while the app is open.
     private static readonly TimeSpan WatchRequestTimeout = TimeSpan.FromSeconds(55); // server answers after 45 s
-    private static readonly TimeSpan WatchRetryMin = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan WatchRetryMax = TimeSpan.FromMinutes(5);
 
     public HomeSyncState State { get; } = new();
 
@@ -147,7 +145,7 @@ public sealed class HomeSyncClient(
             {
                 // Not at home, server down or too old for this endpoint: try again later, less often each time.
                 failures++;
-                var wait = TimeSpan.FromTicks(Math.Min(WatchRetryMax.Ticks, WatchRetryMin.Ticks << Math.Min(failures - 1, 5)));
+                var wait = PersonalSyncClient.WatchRetryDelay(failures);
                 logger.LogDebug("Watching home server failed ({Message}), retry in {Wait}", Describe(ex), wait);
                 try { await Task.Delay(wait, ct); }
                 catch (OperationCanceledException) { break; }
@@ -215,11 +213,9 @@ public sealed class HomeSyncClient(
             }
 
             // Different data format: syncing would reset fields one side doesn't know – stop until both are updated.
-            if (info.ProtocolVersion != SyncProtocol.Version)
+            if (PersonalSyncClient.ProtocolProblem(info.ProtocolVersion) is { } problem)
             {
-                var update = info.ProtocolVersion < SyncProtocol.Version ? "the home server" : "this app";
-                State.Set(running: false, reachable: true,
-                    message: $"Not synced: {update} is out of date (sync version {info.ProtocolVersion} vs. {SyncProtocol.Version}). Update {update} – your changes are kept.");
+                State.Set(running: false, reachable: true, message: problem);
                 return false;
             }
 
@@ -232,15 +228,7 @@ public sealed class HomeSyncClient(
             }
 
             State.Set(message: "Syncing watchlist and ratings…", reachable: true);
-            // Server restored from a backup: what this phone already sent may be missing there – send everything again.
-            if (HomeSyncService.ServerWentBack(settings.ServerSeqMax, info.PersonalSeqMax))
-            {
-                logger.LogWarning("Home server data is older than at the last sync (restored from a backup?) – sending all personal data again");
-                settings.PushedSeq = 0;
-                settings.PersonalCursor = 0;
-            }
-
-            var (sent, received) = await SyncPersonalAsync(serverUrl, ct);
+            var (sent, received) = await SyncPersonalAsync(serverUrl, info.PersonalSeqMax, ct);
 
             var catalogTitles = 0;
             if (!personalOnly)
@@ -278,34 +266,27 @@ public sealed class HomeSyncClient(
         }
     }
 
-    private async Task<(int Sent, int Received)> SyncPersonalAsync(string serverUrl, CancellationToken ct)
+    // The decisions live in PersonalSyncClient (Core, tested); here only the HTTP call and the stored state.
+    private async Task<(int Sent, int Received)> SyncPersonalAsync(string serverUrl, long? serverSeqMax, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var state = new PersonalSyncState { Cursor = settings.PersonalCursor, PushedSeq = settings.PushedSeq, ServerSeqMax = settings.ServerSeqMax };
 
-        // Everything changed locally since the last successful push.
-        var pushedSeq = settings.PushedSeq;
-        var dirty = await db.Titles.AsNoTracking()
-            .Where(t => t.PersonalSeq > pushedSeq && t.PersonalUpdatedAtUtc != null)
-            .ToListAsync(ct);
-        var dirtySettings = await db.SharedSettings.AsNoTracking().Where(s => s.Seq > pushedSeq).ToListAsync(ct);
+        var result = await PersonalSyncClient.SyncAsync(db, state, serverSeqMax, async (request, token) =>
+        {
+            using var req = CreateRequest(HttpMethod.Post, serverUrl, settings.SyncToken, "api/sync/personal");
+            req.Content = JsonContent.Create(request, options: SyncJson.Options);
+            using var res = await Http.SendAsync(req, token);
+            res.EnsureSuccessStatusCode();
+            return (await res.Content.ReadFromJsonAsync<PersonalSyncResponse>(SyncJson.Options, token))!;
+        }, ct);
 
-        using var req = CreateRequest(HttpMethod.Post, serverUrl, settings.SyncToken, "api/sync/personal");
-        req.Content = JsonContent.Create(new PersonalSyncRequest(settings.PersonalCursor,
-            dirty.Select(HomeSyncService.ToPersonalChange).ToList(),
-            dirtySettings.Select(s => new SettingChange(s.Key, s.Value, s.UpdatedAtUtc)).ToList()), options: SyncJson.Options);
-        using var res = await Http.SendAsync(req, ct);
-        res.EnsureSuccessStatusCode();
-        var response = (await res.Content.ReadFromJsonAsync<PersonalSyncResponse>(SyncJson.Options, ct))!;
-
-        // Server changes win where they are newer (same rule as on the server).
-        var (applied, _) = await HomeSyncService.ApplyPersonalChangesAsync(db, response.Changes, ct);
-        applied += await HomeSyncService.ApplySettingChangesAsync(db, response.Settings ?? [], ct);
-
-        var pushed = dirty.Select(t => t.PersonalSeq).Concat(dirtySettings.Select(s => s.Seq)).DefaultIfEmpty(pushedSeq).Max();
-        settings.PushedSeq = Math.Max(pushedSeq, pushed);
-        settings.PersonalCursor = response.Cursor;
-        if (response.PersonalSeqMax is { } seqMax) settings.ServerSeqMax = seqMax;
-        return (dirty.Count + dirtySettings.Count, applied);
+        if (result.ServerWasRestored)
+            logger.LogWarning("Home server data was older than at the last sync (restored from a backup?) – sent all personal data again");
+        settings.PersonalCursor = state.Cursor;
+        settings.PushedSeq = state.PushedSeq;
+        settings.ServerSeqMax = state.ServerSeqMax;
+        return (result.Sent, result.Received);
     }
 
     private async Task<int> PullCatalogAsync(string serverUrl, CancellationToken ct)

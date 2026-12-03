@@ -47,13 +47,7 @@ public partial class MainPage : ContentPage
 			}
 
 			var nav = sp.GetRequiredService<NavigationManager>();
-			var path = "/" + nav.ToBaseRelativePath(nav.Uri).Split('?', '#')[0].Trim('/');
-			var target = path switch
-			{
-				"/" => null,
-				"/settings" => "/status",
-				_ => "/",
-			};
+			var target = BackNavigation.TargetFor(nav.ToBaseRelativePath(nav.Uri));
 			if (target is not null) nav.NavigateTo(target, replace: true);
 			done.TrySetResult(target is not null);
 		}
